@@ -84,6 +84,11 @@ private:
     void RightPressed();
     void ToggleBuild();
     void NumberPressed(FKey Key);
+    void SaveControlGroup(FKey Key);
+    void UseControlGroup(int32 Slot, bool bSave);
+    bool HandleTacticalPointer(const FVector2D& Cursor, bool bFocusMap = false);
+    void ResetTacticalRound();
+    void UpdateBaseAlert();
     void ToggleReady();
     void ToggleRoomMenu();
     void Train();
@@ -109,6 +114,10 @@ private:
     int32 ServerDirectUnit = 0;
     bool bDirectView = false;
     bool bWasSteering = false;
+    TMap<int32, TArray<TWeakObjectPtr<AEmpireGrayboxPiece>>> ControlGroups;
+    int32 LastRecalledGroup = INDEX_NONE;
+    double LastGroupRecallTime = 0.0;
+    int32 BaseAlertUntil = INDEX_NONE;
     FVector Focus{-1390, 0, 0};
     float CameraDistance = 2350.0f;
     FVector2D DragStart = FVector2D::ZeroVector;

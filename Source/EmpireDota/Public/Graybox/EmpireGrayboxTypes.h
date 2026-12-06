@@ -50,6 +50,7 @@ struct FEmpirePieceState
     UPROPERTY() bool bConstructing = false;
     UPROPERTY() EEmpireEnemyRole EnemyRole = EEmpireEnemyRole::None;
     UPROPERTY() int32 EscortTargetId = 0;
+    UPROPERTY() EEmpireWorldAction FarmerAction = EEmpireWorldAction::None;
 };
 
 USTRUCT()

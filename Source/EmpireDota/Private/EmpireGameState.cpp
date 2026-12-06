@@ -7,6 +7,7 @@ void AEmpireGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(AEmpireGameState, Snapshot);
     DOREPLIFETIME(AEmpireGameState, TeamSignals);
+    DOREPLIFETIME(AEmpireGameState, RoundStats);
 }
 
 void AEmpireGameState::PublishFromAuthority(FEmpireMatchSnapshot NextSnapshot)
@@ -16,9 +17,58 @@ void AEmpireGameState::PublishFromAuthority(FEmpireMatchSnapshot NextSnapshot)
         return;
     }
 
+    if (RoundStats.RoundNumber != NextSnapshot.RoundNumber)
+    {
+        RoundStats = FEmpireRoundStats{};
+        RoundStats.RoundNumber = NextSnapshot.RoundNumber;
+        CountedMilitaryUnits.Reset();
+    }
+    if (NextSnapshot.Phase == EEmpireMatchPhase::InProgress && RoundStats.Seats.IsEmpty())
+    {
+        for (const auto& Seat : NextSnapshot.Players)
+        {
+            RoundStats.Seats.AddDefaulted_GetRef().PlayerId = Seat.PlayerId;
+        }
+    }
     Snapshot = MoveTemp(NextSnapshot);
     ForceNetUpdate();
     OnRep_Snapshot();
+}
+
+FEmpireSeatRoundStats* AEmpireGameState::FindActiveSeatStats(int32 PlayerId)
+{
+    return HasAuthority() && Snapshot.Phase == EEmpireMatchPhase::InProgress
+        ? RoundStats.Seats.FindByPredicate([PlayerId](const FEmpireSeatRoundStats& Seat) { return Seat.PlayerId == PlayerId; })
+        : nullptr;
+}
+
+void AEmpireGameState::RecordMilitarySpawnFromAuthority(const FEmpireUnitView& Unit)
+{
+    if (Unit.SpawnBuildingId <= 0 || Unit.Type == EEmpireUnitType::Farmer || CountedMilitaryUnits.Contains(Unit.UnitId))
+    {
+        return;
+    }
+    if (auto* Seat = FindActiveSeatStats(Unit.OwnerId))
+    {
+        CountedMilitaryUnits.Add(Unit.UnitId);
+        if (Seat->MilitaryProduced++ == 0)
+        {
+            Seat->FirstMilitarySecond = Snapshot.ElapsedSeconds;
+        }
+        ForceNetUpdate();
+    }
+}
+
+void AEmpireGameState::RecordDeliveryFromAuthority(int32 PlayerId, const FEmpireResources& Cargo)
+{
+    // Called after the stockpile accepts the delivery, including work by a disconnected seat.
+    if (auto* Seat = FindActiveSeatStats(PlayerId))
+    {
+        Seat->Delivered.Food += Cargo.Food;
+        Seat->Delivered.Wood += Cargo.Wood;
+        Seat->Delivered.Gold += Cargo.Gold;
+        ForceNetUpdate();
+    }
 }
 
 void AEmpireGameState::ClearTeamSignalsFromAuthority()

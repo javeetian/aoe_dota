@@ -235,6 +235,7 @@ const FEmpireMatchSnapshot* AEmpireGrayboxArena::Snapshot() const
 void AEmpireGrayboxArena::Reconcile(const FEmpireMatchSnapshot& View)
 {
     using namespace EmpireGraybox;
+    auto* GameState = GetWorld()->GetGameState<AEmpireGameState>();
     if (auto* Base = MainBase.Get(); Base && Base->GetPiece().RuleId == 0)
     {
         if (const auto* Main = View.Buildings.FindByPredicate([](const FEmpireBuildingView& Entry)
@@ -312,6 +313,10 @@ void AEmpireGrayboxArena::Reconcile(const FEmpireMatchSnapshot& View)
         {
             FriendlyUnits.Add(Unit.UnitId, Body);
             Agents.Add(Body);
+            if (GameState && Unit.Type != EEmpireUnitType::Farmer)
+            {
+                GameState->RecordMilitarySpawnFromAuthority(Unit);
+            }
         }
     }
 }
@@ -452,6 +457,15 @@ void AEmpireGrayboxArena::Tick(float DeltaSeconds)
         else if (Body->GetPiece().Health > 0)
         {
             StepAgent(*Body, It.Value(), Step);
+            const auto& Piece = Body->GetPiece();
+            const auto& Agent = It.Value();
+            const auto Activity = Agent.Steering.IsNearlyZero() ? Agent.Action : EEmpireWorldAction::Move;
+            if (Piece.Unit == EEmpireUnitType::Farmer && Piece.FarmerAction != Activity)
+            {
+                auto Worker = Piece;
+                Worker.FarmerAction = Activity;
+                Body->SetPiece(Worker);
+            }
         }
         if (View->Phase != EEmpireMatchPhase::InProgress)
         {

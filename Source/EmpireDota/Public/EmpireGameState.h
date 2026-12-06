@@ -27,6 +27,31 @@ struct FEmpireTeamSignal
     bool IsActive(int32 MatchSecond) const { return MatchSecond < ExpiresAtSecond; }
 };
 
+USTRUCT()
+struct FEmpireSeatRoundStats
+{
+    GENERATED_BODY()
+
+    UPROPERTY() int32 PlayerId = 0;
+    UPROPERTY() int32 FirstMilitarySecond = INDEX_NONE;
+    UPROPERTY() int32 MilitaryProduced = 0;
+    UPROPERTY() FEmpireResources Delivered;
+};
+
+USTRUCT()
+struct FEmpireRoundStats
+{
+    GENERATED_BODY()
+
+    UPROPERTY() int32 RoundNumber = 0;
+    UPROPERTY() TArray<FEmpireSeatRoundStats> Seats;
+
+    const FEmpireSeatRoundStats* FindSeat(int32 PlayerId) const
+    {
+        return Seats.FindByPredicate([PlayerId](const FEmpireSeatRoundStats& Seat) { return Seat.PlayerId == PlayerId; });
+    }
+};
+
 UCLASS()
 class EMPIREDOTA_API AEmpireGameState : public AGameStateBase
 {
@@ -40,6 +65,12 @@ public:
     FEmpireMatchSnapshot Snapshot;
 
     void PublishFromAuthority(FEmpireMatchSnapshot NextSnapshot);
+    void RecordMilitarySpawnFromAuthority(const FEmpireUnitView& Unit);
+    void RecordDeliveryFromAuthority(int32 PlayerId, const FEmpireResources& Cargo);
+    const FEmpireRoundStats* GetRoundStats() const
+    {
+        return RoundStats.RoundNumber == Snapshot.RoundNumber ? &RoundStats : nullptr;
+    }
     void ClearTeamSignalsFromAuthority();
     void PublishTeamSignalFromAuthority(EEmpireTeamSignalKind Kind, int32 SenderId, const FVector& Location, int32 LifetimeSeconds);
     const FEmpireTeamSignal* FindTeamSignal(EEmpireTeamSignalKind Kind, int32 SenderId) const;
@@ -50,6 +81,13 @@ private:
     // At most one rally per seat and one of each server-owned alert. The match clock expires them on all peers.
     UPROPERTY(Replicated)
     TArray<FEmpireTeamSignal> TeamSignals;
+
+    UPROPERTY(Replicated)
+    FEmpireRoundStats RoundStats;
+
+    FEmpireSeatRoundStats* FindActiveSeatStats(int32 PlayerId);
+    // Recreating a missing world actor for a rule unit is not another completed training.
+    TSet<int32> CountedMilitaryUnits;
 
     UFUNCTION()
     void OnRep_Snapshot();

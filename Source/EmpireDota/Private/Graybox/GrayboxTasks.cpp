@@ -1,6 +1,7 @@
 #include "Graybox/EmpireGrayboxArena.h"
 
 #include "EmpireGameMode.h"
+#include "EmpireGameState.h"
 #include "Engine/World.h"
 #include "Graybox/EmpireGrayboxController.h"
 #include "Graybox/GrayboxMap.h"
@@ -75,6 +76,10 @@ AEmpireGrayboxArena::ETravel AEmpireGrayboxArena::DeliverCargo(
     if (!Mode || !Mode->ReportResourceDelivered(Cargo))
     {
         return ETravel::Blocked;
+    }
+    if (auto* GameState = GetWorld()->GetGameState<AEmpireGameState>())
+    {
+        GameState->RecordDeliveryFromAuthority(State.PlayerId, Cargo);
     }
     State.CarriedAmount = 0;
     State.CarriedResource = EEmpireResourceKind::None;

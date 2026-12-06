@@ -108,6 +108,8 @@ public:
             return false;
         }
         const auto* Seat = FindSeat(*HostView, GuestId);
+        const auto* GuestRound = GuestWorld->GetGameState<AEmpireGameState>()->GetRoundStats();
+        const auto* GuestStats = GuestRound ? GuestRound->FindSeat(GuestId) : nullptr;
 
         switch (Step)
         {
@@ -167,23 +169,34 @@ public:
             return Next(EStep::OfflineWork, TEXT("delivery from the accepted gather order while still disconnected"));
 
         case EStep::OfflineWork:
+        {
             if (!Seat || Seat->bConnected || HostView->Available.Wood <= WoodWhenOffline)
             {
                 return false;
             }
+            const auto* HostRound = HostWorld->GetGameState<AEmpireGameState>()->GetRoundStats();
+            const auto* OfflineStats = HostRound ? HostRound->FindSeat(GuestId) : nullptr;
+            if (!Test.TestTrue(TEXT("Physical cargo is attributed to the reserved seat even when it is offline"),
+                OfflineStats && OfflineStats->Delivered.Wood >= HostView->Available.Wood - WoodWhenOffline))
+            {
+                return Stop();
+            }
+            OfflineDelivered = OfflineStats->Delivered.Wood;
             if (!Test.TestTrue(TEXT("The join form accepts a single-label hostname for the original room"),
                 GuestInstance->GetSubsystem<UEmpireRoomSubsystem>()->Join(TEXT("localhost"), FString::FromInt(HostPort))))
             {
                 return Stop();
             }
             return Next(EStep::Reconnect, TEXT("the new owning connection to reclaim the original seat"));
+        }
 
         case EStep::Reconnect:
         {
             const auto* Local = FindSeat(*GuestView, GuestId);
             auto* OwningServerController = Mode->FindConnectedController(GuestId);
             if (!Seat || !Seat->bConnected || !Local || !Local->bConnected || !OwningServerController ||
-                Guest->GetMatchPlayerId() != GuestId || GuestWorld->GetNetMode() != NM_Client)
+                Guest->GetMatchPlayerId() != GuestId || GuestWorld->GetNetMode() != NM_Client ||
+                !GuestStats || GuestStats->Delivered.Wood < OfflineDelivered)
             {
                 return false;
             }
@@ -211,7 +224,7 @@ public:
             return Next(EStep::Outcome, TEXT("replicated victory"));
 
         case EStep::Outcome:
-            if (GuestView->Phase != EEmpireMatchPhase::Victory)
+            if (GuestView->Phase != EEmpireMatchPhase::Victory || !GuestStats || GuestStats->Delivered.Wood < OfflineDelivered)
             {
                 return false;
             }
@@ -236,7 +249,7 @@ public:
         {
             auto* Wood = FindWood(HostWorld);
             if (GuestView->RoundNumber != 2 || GuestView->Phase != EEmpireMatchPhase::Lobby || !Wood ||
-                !GuestWorld->GetGameState<AEmpireGameState>()->GetTeamSignals().IsEmpty())
+                !GuestWorld->GetGameState<AEmpireGameState>()->GetTeamSignals().IsEmpty() || !GuestRound)
             {
                 return false;
             }
@@ -245,7 +258,7 @@ public:
                 Host->GetMatchPlayerId() == HostId && Guest->GetMatchPlayerId() == GuestId &&
                 !OldWood.IsValid() && Wood->GetPiece().ResourceLeft == OldWoodAmount && Mode->GetArena() != OldArena &&
                 GuestView->Units.IsEmpty() && GuestView->Buildings.IsEmpty() && GuestView->ElapsedSeconds == 0 &&
-                GuestView->Players.Num() == 2 &&
+                GuestRound->Seats.IsEmpty() && GuestView->Players.Num() == 2 &&
                 !GuestView->Players.ContainsByPredicate([](const auto& P)
                     { return P.bReady || P.Seat != EEmpireFacility::None || !P.bConnected; })))
             {
@@ -257,13 +270,16 @@ public:
         }
         case EStep::RoundTwo:
             if (GuestView->Phase != EEmpireMatchPhase::InProgress || GuestView->Units.Num() != 2 ||
-                GuestView->Buildings.Num() != 1)
+                GuestView->Buildings.Num() != 1 || !GuestStats)
             {
                 return false;
             }
             Test.TestTrue(TEXT("Second round has fresh rule IDs and a newly selected role on the reclaimed identity"),
                 !GuestView->Units.ContainsByPredicate([this](const auto& Unit) { return Unit.UnitId <= LastEntityId; }) &&
                 GuestView->Buildings[0].BuildingId > LastEntityId && Seat && Seat->Troop == EEmpireUnitType::Ram);
+            Test.TestTrue(TEXT("Second round stats begin empty, with no first unit or offline deliveries carried over"),
+                GuestStats->MilitaryProduced == 0 && GuestStats->FirstMilitarySecond == INDEX_NONE &&
+                GuestStats->Delivered.Food == 0 && GuestStats->Delivered.Wood == 0 && GuestStats->Delivered.Gold == 0);
             Test.TestTrue(TEXT("Second round can also reach defeat"),
                 Mode->ReportFriendlyBuildingDestroyed(GuestView->Buildings[0].BuildingId));
             return Next(EStep::Defeat, TEXT("replicated defeat"));
@@ -368,6 +384,7 @@ private:
     const TCHAR* Stage = TEXT("two local loopback worlds");
     double Deadline = FPlatformTime::Seconds() + 60.0;
     int32 HostId = 0, GuestId = 0, HostPort = 0, OldFarmerId = 0, OldWoodAmount = 0, WoodWhenOffline = 0, LastEntityId = 0;
+    int32 OfflineDelivered = 0;
 };
 }
 

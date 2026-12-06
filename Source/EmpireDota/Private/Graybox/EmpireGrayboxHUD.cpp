@@ -8,6 +8,7 @@
 #include "Graybox/EmpireGrayboxPiece.h"
 #include "Graybox/GrayboxMap.h"
 #include "Graybox/GrayboxResearchUI.h"
+#include "Graybox/GrayboxRoundReport.h"
 #include "Room/EmpireRoomSubsystem.h"
 
 namespace
@@ -52,6 +53,7 @@ void AEmpireGrayboxHUD::DrawCentered(const FString& Text, float LineY, FLinearCo
 void AEmpireGrayboxHUD::DrawHUD()
 {
     Super::DrawHUD();
+    bTacticalPanelsDrawn = false;
     const auto* Player = Cast<AEmpireGrayboxController>(PlayerOwner);
     const auto* View = Player ? Player->GetSnapshot() : nullptr;
     if (!Canvas)
@@ -91,13 +93,23 @@ void AEmpireGrayboxHUD::DrawHUD()
             break;
         }
         const bool bVictory = View->Phase == EEmpireMatchPhase::Victory;
-        const float Top = Canvas->ClipY * 0.5f - 76.0f;
-        DrawRect(Panel, 0, Top, Canvas->ClipX, 152.0f);
-        DrawCentered(bVictory ? TEXT("VICTORY") : TEXT("DEFEAT"), Top + 28, bVictory ? Good : Danger, 2.2f);
-        DrawCentered(bVictory ? TEXT("The enemy Main Base was destroyed.") : TEXT("Your Main Base fell."),
-            Top + 81, FLinearColor::White, 1.15f);
+        const auto* State = GetWorld()->GetGameState<AEmpireGameState>();
+        const auto Report = State ? EmpireGraybox::RoundReportLines(*State) : TArray<FString>();
+        const float Height = 132.0f + 20.0f * Report.Num();
+        const float Top = (Canvas->ClipY - Height) * 0.5f;
+        DrawRect(Panel, 0, Top, Canvas->ClipX, Height);
+        DrawCentered(bVictory ? TEXT("VICTORY") : TEXT("DEFEAT"), Top + 12, bVictory ? Good : Danger, 2.2f);
+        DrawCentered(FString::Printf(TEXT("Round %d  /  %02d:%02d  /  %s"), View->RoundNumber,
+            View->ElapsedSeconds / 60, View->ElapsedSeconds % 60,
+            bVictory ? TEXT("Enemy Main Base destroyed.") : TEXT("Your Main Base fell.")), Top + 66, FLinearColor::White);
+        float LineY = Top + 91;
+        for (const auto& Row : Report)
+        {
+            DrawCentered(Row, LineY, Good);
+            LineY += 20;
+        }
         DrawCentered(Player->HasAuthority() ? TEXT("Enter returns everyone to the room.")
-            : TEXT("Waiting for the host to return the team to the room."), Top + 112, Muted);
+            : TEXT("Waiting for the host to return the team to the room."), LineY + 9, Muted);
         break;
     }
     }
@@ -157,7 +169,7 @@ void AEmpireGrayboxHUD::DrawMatch(const AEmpireGrayboxController& Player, const 
         View.FarmerCarryCapacity), Muted, 16, 36);
     if (const auto* Me = Player.GetLocalPlayerView())
     {
-        const FString Status = FString::Printf(TEXT("P%d  %s  |  Army %d/12  |  %02d:%02d"), Me->PlayerId,
+        const FString Status = FString::Printf(TEXT("P%d  %s  |  Slots %d/12  |  %02d:%02d"), Me->PlayerId,
             UnitName(Me->Troop), Me->PopulationUsed, View.ElapsedSeconds / 60, View.ElapsedSeconds % 60);
         float Width, Height;
         GetTextSize(Status, Width, Height, nullptr, 1.15f);
@@ -168,6 +180,10 @@ void AEmpireGrayboxHUD::DrawMatch(const AEmpireGrayboxController& Player, const 
     if (View.Phase == EEmpireMatchPhase::InProgress)
     {
         DrawTeamSignals(Player, View.ElapsedSeconds);
+        if (!DirectUnit)
+        {
+            DrawTacticalPanels(Player, View);
+        }
     }
 
     const float Bottom = Canvas->ClipY - 76;
@@ -240,8 +256,16 @@ void AEmpireGrayboxHUD::DrawMatch(const AEmpireGrayboxController& Player, const 
             Detail = FString::Printf(TEXT("%d units selected"), Player.Selection.Num());
         }
         DrawText(Detail, Good, 16, Bottom + 6, nullptr, 1.16f);
-        DrawText(FString::Printf(TEXT("F farmer   G army   B build   T train   |   %s"), *ResearchDetail),
-            Muted, 16, Bottom + 29);
+        const FString Help = FString::Printf(TEXT("F farmer   G army   B build   T train   |   %s"), *ResearchDetail);
+        DrawText(Help, Muted, 16, Bottom + 29);
+        const FString Groups = TEXT("Ctrl+1-9 save group   1-9 recall   double-tap focus");
+        float HelpWidth, GroupWidth, Height;
+        GetTextSize(Help, HelpWidth, Height);
+        GetTextSize(Groups, GroupWidth, Height);
+        if (HelpWidth + GroupWidth + 44 < Canvas->ClipX)
+        {
+            DrawText(Groups, Muted, Canvas->ClipX - GroupWidth - 16, Bottom + 29);
+        }
     }
     const auto* Me = Player.GetLocalPlayerView();
     DrawText(Me && Me->Troop == EEmpireUnitType::Guard

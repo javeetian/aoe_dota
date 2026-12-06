@@ -1,13 +1,13 @@
-# 帝国dota：软件架构（现状与首发目标）
+# 帝国dota：首发版软件架构
 
-这是 UE 5.8 的可玩 3D 灰盒。独立运行是一席位试玩；联机由房主运行权威服务器，常规房间等五个不同军事席位就绪才开局。两种模式使用同一套规则、地图和指令。见[启动、操作和开发工作流程](Workflow.md)。
+游戏基于 UE 5.8。单人训练使用一席位；联机由房主运行权威服务器，常规房间等五个不同军事席位就绪才开局。两种模式使用同一套规则、地图和指令。见[启动、操作和开发工作流程](Workflow.md)。
 
 ## 当前代码边界与状态归属
 
 - **纯规则** — [MatchRules](../Source/EmpireDota/Public/Rules/MatchRules.h) 持有房间、角色、库存、起步预留、逻辑实体、人口和科技。它不依赖 Unreal，一局一个实例。由权威端串行推进；扣费和登记是同一次调用，拒绝的订单不扣款。逻辑实体 ID 在一局内不复用。兵种与生产建筑、科技归属、价格和耗时集中在 [RulesCatalog.h](../Source/EmpireDota/Private/Rules/RulesCatalog.h)。
 - **UE 对局层** — [EmpireGameMode](../Source/EmpireDota/Private/EmpireGameMode.cpp) 分配玩家 ID、适配规则返回值、以每秒一个规则步推进施工、训练、研究和重生。[EmpireGameState](../Source/EmpireDota/Public/EmpireGameState.h) 复制房间、库存、队列及军队归属的只读快照；`OnMatchChanged` 通知读取方。不在快照里复制单位坐标。队伍信号作为独立字段复制，不为短时标记重建规则快照。
 - **UE 世界层** — [GrayboxGameMode](../Source/EmpireDota/Private/Graybox/EmpireGrayboxGameMode.cpp) 创建 [Arena](../Source/EmpireDota/Private/Graybox/EmpireGrayboxArena.cpp)。Arena 是唯一推进单位任务的权威对象，持有地块状态、寻路、采集、伤害和 AI。每个 [Piece](../Source/EmpireDota/Public/Graybox/EmpireGrayboxPiece.h) 复制位置和世界状态，如血量、载货量和剩余资源。Arena 用快照上的逻辑 ID 生成或清退己方单位，训练产物按 `SpawnBuildingId` 从实际生产建筑旁出现。
-- **本地表现与交互** — [GrayboxController](../Source/EmpireDota/Private/Graybox/EmpireGrayboxController.cpp) 把键鼠操作转换为指令，维护选择框和俯视镜头。[GrayboxHUD](../Source/EmpireDota/Private/Graybox/EmpireGrayboxHUD.cpp) 读取快照和场上标记，显示库存、进度及指令结果。两者不决定出兵、资源到账或胜负。
+- **本地表现与交互** — [GrayboxController](../Source/EmpireDota/Private/Graybox/EmpireGrayboxController.cpp) 把键鼠操作转换为指令，维护选择框、编队和俯视镜头。[GrayboxHUD](../Source/EmpireDota/Private/Graybox/EmpireGrayboxHUD.cpp) 读取快照和世界对象，显示库存、农民任务、队伍生产、小地图和训练引导。点击小地图只定位镜头，两者不决定出兵、资源到账或胜负。
 
 ## 一条指令如何生效
 
@@ -19,7 +19,7 @@
 
 ## 队伍信号
 
-`ServerPlaceRallyMarker` 只发送格点。Arena 根据控制器确认来者的有效席位、对局阶段、地图边界和发送间隔；每席位最多保留一条标记，新标记替换旧标记。首波倒计时由服务端波次调度发布，基地告警只由扣血路径发布；客户端不能发布这两种信号。信号用 `GameState` 的对局秒数判断有效期，结束后不再展示，断线玩家的旧标记自然失效。客户端只负责绘制、投影和定位镜头。
+`ServerPlaceRallyMarker` 只发送格点。Arena 根据控制器确认来者的有效席位、对局阶段、地图边界和发送间隔；每席位最多保留一条标记，新标记替换旧标记。首波倒计时由服务端波次调度发布，基地告警只由扣血路径发布；客户端不能发布这两种信号。信号用 `GameState` 的对局秒数判断有效期，结束后不再展示，断线玩家的旧标记自然失效。客户端只负责绘制、投影、定位镜头和在新一轮遇袭信号开始时播放提示音。静音只写本机配置。
 
 ## 地图与后续接入
 
@@ -37,16 +37,16 @@
 
 UE 普通复制的客户端更新预算设为每秒 300 个客户端步，覆盖 60 Hz 监听服务器的四个远程连接。五席位回归同时检查各客户端的规则快照与实体 Actor；只同步名单还不算世界同步完成。
 
-## 首发目标架构
+## 首发模块边界
 
-首发仍用 UE 5.8 和权威监听服务器。各模块按下面的边界演进，避免把灰盒专用代码、房间状态和真实单位都塞进同一个 GameMode：
+各模块按下面的边界演进，避免把房间状态、规则与世界单位都塞进同一个 GameMode：
 
 - **应用与会话**：`UEmpireRoomSubsystem` 管理原生菜单、房间显示、地图进入以及断线后返回主菜单。应用状态独立于 `MatchRules` 的阶段。回房保留连接，清空选择与准备并重建对局；逻辑实体 ID 在房间生命周期内不复用。房主离开结束房间，不做热迁移。
 - **席位与身份**：服务端登录后审核随机席位凭证，只允许认领未连接的席位。凭证仅在所属控制器的 RPC 传送，不进 URL、复制快照或磁盘；客户端退出程序会遗失。断线终止连续操控输入，已受理的单位任务继续。实现与命令见 [Room](Room.md)。
 - **规则与数据**：纯 C++ 规则拥有兵种权限、库存、生产、研究和胜负。价格、工期、兵种对应和科技效果只来自规则目录，建筑的研究提示直接读取目录。`GrayboxResearch.cpp` 按规则单位 ID 获取权威加成，俯视和近景的移动及攻击都读同一套结果。地图与外观数据保持独立，不能在 UI 再维护一份价格。
 - **战场仿真**：正式与训练配置共用同一套导航/地块、单位任务/战斗、AI 波次和指令校验。AI 的移动和攻击也走战场的距离、冷却和障碍检查；迭代地图时同步维护可达性和联机测试。
 - **输入与表现**：俯视和第一人称是本地输入状态，不重新占有多个 Pawn。近景绑定单个存活自有规则单位；连续移动送方向意图，瞄准发送目标意图，服务器裁定位置、射程和伤害。镜头、动画、小地图和 HUD 全是状态读取方。掉线、死亡与退出时清除连续移动，队友任务不受影响。
-- **结算与发布**：服务器记录首兵、关键战斗和胜败数据，终局生成战报给客户端，回房不保存单位或库存。打包明确包含首发战场、训练图和引用的表现资源；运行与联机验收不依赖编辑器。实现顺序和退出条件见 [Workplan](Workplan.md)。
+- **结算与发布**：服务端从实际资源交付和单位生成路径按 `RoundNumber` 记录每席的交付、训练总数与首兵时间，独立于规则快照复制给客户端。结算把这些统计与用时、主基地胜败一起展示。断线认领继续同轮统计，回房清空统计、单位及库存。实现顺序和退出条件见 [Workplan](Workplan.md)。
 
 ## 验证边界
 

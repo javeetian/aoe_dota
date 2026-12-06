@@ -115,6 +115,8 @@ public:
         }
         const int32 PlayerId = Issuer->GetMatchPlayerId();
         const auto& ServerView = Server->Snapshot;
+        const auto* Round = Server->GetRoundStats();
+        const auto* Stats = Round ? Round->FindSeat(PlayerId) : nullptr;
 
         switch (Step)
         {
@@ -167,6 +169,8 @@ public:
             if (!Test.TestTrue(TEXT("The farmer walks to wood, and picking it up does not credit the treasury"),
                 ServerView.Available.Wood == InitialWood && Node->GetPiece().ResourceLeft == InitialNodeAmount - Carried &&
                 Farmer->GetPiece().CarriedResource == EEmpireResourceKind::Wood &&
+                Farmer->GetPiece().FarmerAction == EEmpireWorldAction::Gather &&
+                Stats && Stats->Delivered.Wood == 0 &&
                 FVector::Dist2D(Farmer->GetActorLocation(), InitialPosition) > 180.0))
             {
                 return Stop();
@@ -182,7 +186,7 @@ public:
                 if (!Test.TestTrue(TEXT("Wood is deposited at the main base and the farmer's cargo becomes empty"),
                     Farmer && Base && Farmer->GetPiece().CarriedAmount == 0 &&
                     FVector::Dist2D(Farmer->GetActorLocation(), Base->GetActorLocation()) < 225.0 &&
-                    ServerView.Available.Wood == InitialWood + Carried))
+                    ServerView.Available.Wood == InitialWood + Carried && Stats && Stats->Delivered.Wood == Carried))
                 {
                     return Stop();
                 }
@@ -247,7 +251,13 @@ public:
             Command.Kind = EEmpireCommandKind::Train;
             Command.BuildingId = BuildingId;
             Command.Troop = EEmpireUnitType::Swordsman;
+            TrainRequestedAt = ServerView.ElapsedSeconds;
             Issuer->ServerSubmitCommand(Command);
+            if (!Test.TestTrue(TEXT("Training on order and the starting farmer do not count as a military spawn"),
+                Stats && Stats->MilitaryProduced == 0 && Stats->FirstMilitarySecond == INDEX_NONE))
+            {
+                return Stop();
+            }
             return Next(EStep::Army, TEXT("a trained swordsman at the producing barracks"));
         }
         case EStep::Army:
@@ -266,6 +276,13 @@ public:
             {
                 return Stop();
             }
+            if (!Test.TestTrue(TEXT("The first military time and count are recorded on actual deployment"),
+                Stats && Stats->MilitaryProduced == 1 && Stats->FirstMilitarySecond > TrainRequestedAt &&
+                Stats->FirstMilitarySecond <= ServerView.ElapsedSeconds))
+            {
+                return Stop();
+            }
+            FirstMilitarySecond = Stats->FirstMilitarySecond;
             SoldierId = Unit->UnitId;
             Issue(*Issuer, EEmpireWorldAction::Attack, SoldierId, Tower);
             return Next(EStep::Outpost, TEXT("the swordsman destroys the enemy outpost"));
@@ -358,6 +375,9 @@ public:
             }
             Test.TestTrue(TEXT("Damage precedes victory, which requires zero enemy main base HP"),
                 bSawCombat && Base->GetPiece().Health == 0);
+            Test.TestTrue(TEXT("The settled report retains the first military time and actual production/delivery"),
+                Stats && Stats->MilitaryProduced == 1 && Stats->FirstMilitarySecond == FirstMilitarySecond &&
+                Stats->Delivered.Wood >= Carried && Stats->Delivered.Food == 0 && Stats->Delivered.Gold == 0);
             return Stop();
         }
         case EStep::Teardown:
@@ -409,6 +429,8 @@ private:
     int32 Carried = 0;
     int32 BuildingId = 0;
     int32 SoldierId = 0;
+    int32 TrainRequestedAt = 0;
+    int32 FirstMilitarySecond = INDEX_NONE;
     bool bSawDelivery = false;
     bool bSawCombat = false;
 };

@@ -5,7 +5,9 @@
 #include "Engine/NetDriver.h"
 #include "Engine/World.h"
 #include "GameFramework/GameUserSettings.h"
+#include "Graybox/EmpireBaseAlarm.h"
 #include "Graybox/EmpireGrayboxController.h"
+#include "Graybox/GrayboxRoundReport.h"
 #include "IPAddress.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Room/EmpireRoomSubsystem.h"
@@ -60,6 +62,13 @@ template<typename Callback>
 TAttribute<FText> DynamicText(Callback&& Read)
 {
     return TAttribute<FText>::Create(TAttribute<FText>::FGetter::CreateLambda(Forward<Callback>(Read)));
+}
+
+TSharedRef<SWidget> BaseAlarmControl()
+{
+    return Action(DynamicText([]()
+        { return Text(EmpireBaseAlarm::IsEnabled() ? TEXT("Base attack sound: on") : TEXT("Base attack sound: off")); }),
+        FSimpleDelegate::CreateStatic(&EmpireBaseAlarm::Toggle));
 }
 
 UGameUserSettings* DisplaySettings()
@@ -205,7 +214,7 @@ TSharedRef<SWidget> SEmpireRoomMenu::FrontPage()
     [Action(Text(TEXT("Solo training   /   rapid scenario")), FSimpleDelegate::CreateLambda([this]()
         { if (Room.IsValid()) { Room->Host(true); } }))];
     Panel->AddSlot().AutoHeight().Padding(0, 2)
-    [Action(Text(TEXT("Display settings")), FSimpleDelegate::CreateLambda([this]() { FrontSelection = EPage::Settings; }))];
+    [Action(Text(TEXT("Display and sound settings")), FSimpleDelegate::CreateLambda([this]() { FrontSelection = EPage::Settings; }))];
     Panel->AddSlot().AutoHeight().Padding(0, 2)
     [Action(Text(TEXT("Quit")), FSimpleDelegate::CreateLambda([this]()
         { if (auto* Player = Controller()) { UKismetSystemLibrary::QuitGame(Player, Player, EQuitPreference::Quit, false); } }))];
@@ -252,7 +261,8 @@ void SEmpireRoomMenu::SubmitAddress()
 
 TSharedRef<SWidget> SEmpireRoomMenu::SettingsPage()
 {
-    const auto Panel = Page(Text(TEXT("Display settings")), Text(TEXT("Changes take effect immediately and are saved on this PC.")));
+    const auto Panel = Page(Text(TEXT("Display and sound settings")),
+        Text(TEXT("Changes take effect immediately and are saved on this PC.")));
     Panel->AddSlot().AutoHeight().Padding(0, 2)[Label(DynamicText([]()
     {
         const auto* Settings = DisplaySettings();
@@ -283,6 +293,7 @@ TSharedRef<SWidget> SEmpireRoomMenu::SettingsPage()
                 Settings->SaveSettings();
             }
         }))];
+    Panel->AddSlot().AutoHeight().Padding(0, 2)[BaseAlarmControl()];
     Panel->AddSlot().AutoHeight().Padding(0, 8, 0, 0)
     [Action(Text(TEXT("Back")), FSimpleDelegate::CreateLambda([this]() { FrontSelection = EPage::Front; }))];
     return Panel;
@@ -301,6 +312,10 @@ TSharedRef<SWidget> SEmpireRoomMenu::RoomPage()
     {
         const auto* View = Snapshot();
         const auto* Player = Controller();
+        if (View && View->RequiredPlayers == 1)
+        {
+            return Text(TEXT("Choose a troop, then click Ready or press Enter to begin your lesson."));
+        }
         return IsHost() && View && View->RequiredPlayers > 1 && Player
             ? FText::FromString(FString::Printf(TEXT("Share this PC's LAN IPv4 or hostname and UDP port %d."),
                 ListenPort(*Player->GetWorld())))
@@ -409,6 +424,7 @@ TSharedRef<SWidget> SEmpireRoomMenu::MatchMenuPage()
     Panel->AddSlot().AutoHeight().Padding(0, 2)
     [Action(Text(TEXT("Resume   [Esc]")), FSimpleDelegate::CreateLambda([this]()
         { if (Room.IsValid()) { Room->ToggleMatchMenu(); } }))];
+    Panel->AddSlot().AutoHeight().Padding(0, 2)[BaseAlarmControl()];
     Panel->AddSlot().AutoHeight().Padding(0, 2)[LeaveButton()];
     return Panel;
 }
@@ -427,6 +443,12 @@ TSharedRef<SWidget> SEmpireRoomMenu::ResultPage()
             View->ElapsedSeconds / 60, View->ElapsedSeconds % 60,
             View->Phase == EEmpireMatchPhase::Victory ? TEXT("Enemy Main Base destroyed.") : TEXT("Your Main Base fell.")));
     }));
+    Panel->AddSlot().AutoHeight().Padding(0, 0, 0, 11)[Label(DynamicText([this]()
+    {
+        const auto* Player = Controller();
+        const auto* State = Player ? Player->GetWorld()->GetGameState<AEmpireGameState>() : nullptr;
+        return State ? FText::FromString(FString::Join(EmpireGraybox::RoundReportLines(*State), TEXT("\n"))) : FText::GetEmpty();
+    }), 13)];
     Panel->AddSlot().AutoHeight().Padding(0, 0, 0, 7)[Label(DynamicText([this]()
     {
         return Text(IsHost() ? TEXT("Players who are still connected will keep their identities and choose roles again.")

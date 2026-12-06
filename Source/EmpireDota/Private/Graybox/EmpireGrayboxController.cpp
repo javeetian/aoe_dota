@@ -16,7 +16,20 @@
 
 namespace
 {
-const FKey NumberKeys[]{EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six};
+const FKey NumberKeys[]{EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six,
+    EKeys::Seven, EKeys::Eight, EKeys::Nine};
+
+int32 NumberIndex(const FKey& Key)
+{
+    for (int32 Index = 0; Index < UE_ARRAY_COUNT(NumberKeys); ++Index)
+    {
+        if (Key == NumberKeys[Index])
+        {
+            return Index;
+        }
+    }
+    return INDEX_NONE;
+}
 
 struct FLoadout
 {
@@ -101,6 +114,7 @@ void AEmpireGrayboxController::SetupInputComponent()
     for (const FKey& Key : NumberKeys)
     {
         InputComponent->BindKey(Key, IE_Pressed, this, &AEmpireGrayboxController::NumberPressed);
+        InputComponent->BindKey(Key, IE_Pressed, this, &AEmpireGrayboxController::SaveControlGroup).Chord.bCtrl = true;
     }
 }
 
@@ -120,6 +134,7 @@ void AEmpireGrayboxController::PlayerTick(float DeltaSeconds)
         Selection.Reset();
         BuildChoice = EEmpireFacility::None;
         bDragging = false;
+        ResetTacticalRound();
         Focus = FVector(-1390, 0, 0);
         CameraDistance = 2350.0f;
         Feedback.Reset();
@@ -128,6 +143,7 @@ void AEmpireGrayboxController::PlayerTick(float DeltaSeconds)
             Room->DismissMatchMenu();
         }
     }
+    UpdateBaseAlert();
     if (Room && Room->IsMatchMenuOpen(*this))
     {
         ExitDirectView();
@@ -340,7 +356,7 @@ void AEmpireGrayboxController::LeftPressed()
     }
     if (IsInMatch())
     {
-        bDragging = GetMousePosition(DragStart.X, DragStart.Y);
+        bDragging = GetMousePosition(DragStart.X, DragStart.Y) && !HandleTacticalPointer(DragStart, true);
     }
 }
 
@@ -352,7 +368,7 @@ void AEmpireGrayboxController::LeftReleased()
     }
     bDragging = false;
     FVector2D End;
-    if (!IsInMatch() || !GetMousePosition(End.X, End.Y))
+    if (!IsInMatch() || !GetMousePosition(End.X, End.Y) || HandleTacticalPointer(End))
     {
         return;
     }
@@ -406,6 +422,11 @@ void AEmpireGrayboxController::RightPressed()
     if (BuildChoice != EEmpireFacility::None)
     {
         BuildChoice = EEmpireFacility::None;
+        return;
+    }
+    FVector2D Cursor;
+    if (GetMousePosition(Cursor.X, Cursor.Y) && HandleTacticalPointer(Cursor))
+    {
         return;
     }
 
@@ -483,25 +504,38 @@ void AEmpireGrayboxController::ToggleBuild()
 
 void AEmpireGrayboxController::NumberPressed(FKey Key)
 {
-    for (int32 Index = 0; Index < UE_ARRAY_COUNT(NumberKeys); ++Index)
+    const int32 Index = NumberIndex(Key);
+    if (Index == INDEX_NONE)
     {
-        if (Key == NumberKeys[Index])
+        return;
+    }
+    const auto* View = GetSnapshot();
+    if (View && !View->bFrontMenu && View->Phase == EEmpireMatchPhase::Lobby && Index < UE_ARRAY_COUNT(Loadouts))
+    {
+        FEmpireCommand Order;
+        Order.Kind = EEmpireCommandKind::ChooseLoadout;
+        Order.Seat = Loadouts[Index].Seat;
+        Order.Troop = Loadouts[Index].Troop;
+        ServerSubmitCommand(Order);
+    }
+    else if (IsInMatch() && BuildChoice != EEmpireFacility::None)
+    {
+        if (Index < 5)
         {
-            const auto* View = GetSnapshot();
-            if (View && !View->bFrontMenu && View->Phase == EEmpireMatchPhase::Lobby)
-            {
-                FEmpireCommand Order;
-                Order.Kind = EEmpireCommandKind::ChooseLoadout;
-                Order.Seat = Loadouts[Index].Seat;
-                Order.Troop = Loadouts[Index].Troop;
-                ServerSubmitCommand(Order);
-            }
-            else if (IsInMatch() && BuildChoice != EEmpireFacility::None && Index < 5)
-            {
-                BuildChoice = static_cast<EEmpireFacility>(static_cast<int32>(EEmpireFacility::Barracks) + Index);
-            }
-            return;
+            BuildChoice = static_cast<EEmpireFacility>(static_cast<int32>(EEmpireFacility::Barracks) + Index);
         }
+    }
+    else
+    {
+        UseControlGroup(Index, false);
+    }
+}
+
+void AEmpireGrayboxController::SaveControlGroup(FKey Key)
+{
+    if (const int32 Index = NumberIndex(Key); Index != INDEX_NONE)
+    {
+        UseControlGroup(Index, true);
     }
 }
 
@@ -583,6 +617,11 @@ void AEmpireGrayboxController::Research()
 void AEmpireGrayboxController::MarkRally()
 {
     if (bDirectView || !IsInMatch())
+    {
+        return;
+    }
+    FVector2D Cursor;
+    if (GetMousePosition(Cursor.X, Cursor.Y) && HandleTacticalPointer(Cursor))
     {
         return;
     }
