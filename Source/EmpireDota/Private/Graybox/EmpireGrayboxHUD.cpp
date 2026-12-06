@@ -13,7 +13,7 @@
 
 namespace
 {
-const FLinearColor Panel(0.018f, 0.035f, 0.052f, 0.94f);
+const FLinearColor HudPanel(0.018f, 0.035f, 0.052f, 0.94f);
 const FLinearColor Muted(0.65f, 0.77f, 0.84f);
 const FLinearColor Accent(1.0f, 0.79f, 0.36f);
 const FLinearColor Good(0.37f, 0.94f, 0.81f);
@@ -97,7 +97,7 @@ void AEmpireGrayboxHUD::DrawHUD()
         const auto Report = State ? EmpireGraybox::RoundReportLines(*State) : TArray<FString>();
         const float Height = 132.0f + 20.0f * Report.Num();
         const float Top = (Canvas->ClipY - Height) * 0.5f;
-        DrawRect(Panel, 0, Top, Canvas->ClipX, Height);
+        DrawRect(HudPanel, 0, Top, Canvas->ClipX, Height);
         DrawCentered(bVictory ? TEXT("VICTORY") : TEXT("DEFEAT"), Top + 12, bVictory ? Good : Danger, 2.2f);
         DrawCentered(FString::Printf(TEXT("Round %d  /  %02d:%02d  /  %s"), View->RoundNumber,
             View->ElapsedSeconds / 60, View->ElapsedSeconds % 60,
@@ -116,7 +116,7 @@ void AEmpireGrayboxHUD::DrawHUD()
     if (!Player->Feedback.IsEmpty() && Player->FeedbackUntil > GetWorld()->GetRealTimeSeconds())
     {
         const float LineY = View->Phase == EEmpireMatchPhase::Lobby ? Canvas->ClipY * 0.5f + 150 : Canvas->ClipY - 112;
-        DrawRect(Panel, 0, LineY - 5, Canvas->ClipX, 29);
+        DrawRect(HudPanel, 0, LineY - 5, Canvas->ClipX, 29);
         DrawCentered(Player->Feedback, LineY, Player->bFeedbackError ? Danger : Good, 1.1f);
     }
 }
@@ -127,7 +127,7 @@ void AEmpireGrayboxHUD::DrawLobby(const AEmpireGrayboxController& Player, const 
     const float Width = FMath::Min(660.0f, Canvas->ClipX - 40.0f);
     const float Top = FMath::Max(10.0f, Canvas->ClipY * 0.5f - 145.0f);
     DrawRect(FLinearColor(0, 0, 0, 0.43f), 0, 0, Canvas->ClipX, Canvas->ClipY);
-    DrawRect(Panel, (Canvas->ClipX - Width) * 0.5f, Top, Width, 284);
+    DrawRect(HudPanel, (Canvas->ClipX - Width) * 0.5f, Top, Width, 284);
     DrawRect(Accent, (Canvas->ClipX - Width) * 0.5f, Top, Width, 3.0f);
     DrawCentered(TEXT("EMPIRE DOTA"), Top + 19, FLinearColor::White, 2.2f);
     DrawCentered(View.RequiredPlayers == 1 ? TEXT("STONEPASS / TRAINING") : TEXT("STONEPASS / CO-OP"), Top + 61, Accent, 1.05f);
@@ -162,7 +162,7 @@ void AEmpireGrayboxHUD::DrawMatch(const AEmpireGrayboxController& Player, const 
     {
         DrawPieces(Player);
     }
-    DrawRect(Panel, 0, 0, Canvas->ClipX, 62);
+    DrawRect(HudPanel, 0, 0, Canvas->ClipX, 62);
     DrawText(FString::Printf(TEXT("Shared stockpile: %s"), *Stock(View.Available)),
         FLinearColor::White, 16, 9, nullptr, 1.28f);
     DrawText(FString::Printf(TEXT("Starter reserve: %s   |   Carry %d"), *Stock(View.StarterReserve),
@@ -187,14 +187,14 @@ void AEmpireGrayboxHUD::DrawMatch(const AEmpireGrayboxController& Player, const 
     }
 
     const float Bottom = Canvas->ClipY - 76;
-    DrawRect(Panel, 0, Bottom, Canvas->ClipX, 76);
+    DrawRect(HudPanel, 0, Bottom, Canvas->ClipX, 76);
     if (DirectUnit)
     {
         const auto& State = DirectUnit->GetPiece();
         const float X = Canvas->ClipX * 0.5f;
         const float Y = Canvas->ClipY * 0.5f;
-        DrawLine(X - 9, Y, X + 9, Y, Panel, 3.0f);
-        DrawLine(X, Y - 9, X, Y + 9, Panel, 3.0f);
+        DrawLine(X - 9, Y, X + 9, Y, HudPanel, 3.0f);
+        DrawLine(X, Y - 9, X, Y + 9, HudPanel, 3.0f);
         DrawLine(X - 7, Y, X + 7, Y, FLinearColor::White, 1.0f);
         DrawLine(X, Y - 7, X, Y + 7, FLinearColor::White, 1.0f);
         DrawText(FString::Printf(TEXT("DIRECT VIEW  |  %s  |  HP %d/%d"), UnitName(State.Unit), State.Health, State.MaxHealth),
@@ -323,7 +323,7 @@ void AEmpireGrayboxHUD::DrawTeamSignals(const AEmpireGrayboxController& Player, 
             : FString::Printf(TEXT("P%d RALLY"), Signal.SenderId);
         float Width, Height;
         GetTextSize(Label, Width, Height);
-        DrawRect(Panel, X - Width * 0.5f - 4, Y - 27, Width + 8, Height + 2);
+        DrawRect(HudPanel, X - Width * 0.5f - 4, Y - 27, Width + 8, Height + 2);
         DrawText(Label, Color, X - Width * 0.5f, Y - 26);
     }
 
@@ -333,7 +333,7 @@ void AEmpireGrayboxHUD::DrawTeamSignals(const AEmpireGrayboxController& Player, 
         : bWarning ? FString::Printf(TEXT("FIRST RAID IN %ds  |  MAIN CROSSING  |  SPACE TO FOCUS"),
             Priority->ExpiresAtSecond - MatchSecond)
         : FString::Printf(TEXT("P%d RALLY  |  SPACE TO FOCUS"), Priority->SenderId);
-    DrawRect(Panel, 0, 62, Canvas->ClipX, 26);
+    DrawRect(HudPanel, 0, 62, Canvas->ClipX, 26);
     DrawCentered(Banner, 66, bDefend ? Danger : bWarning ? Accent : Good, 1.05f);
 }
 
@@ -362,7 +362,7 @@ void AEmpireGrayboxHUD::DrawPieces(const AEmpireGrayboxController& Player)
         if (State.MaxHealth > 0)
         {
             const float Fraction = static_cast<float>(State.Health) / State.MaxHealth;
-            DrawRect(Panel, Screen.X - 21, Screen.Y - 6, 42, 4);
+            DrawRect(HudPanel, Screen.X - 21, Screen.Y - 6, 42, 4);
             DrawRect(Color, Screen.X - 21, Screen.Y - 6, 42 * Fraction, 4);
         }
         if (State.Kind != EEmpirePieceKind::FriendlyUnit || bSelected || State.Unit == EEmpireUnitType::Farmer)
@@ -382,7 +382,7 @@ void AEmpireGrayboxHUD::DrawPieces(const AEmpireGrayboxController& Player)
             }
             float Width, Height;
             GetTextSize(Label, Width, Height);
-            DrawRect(Panel, Screen.X - Width * 0.5f - 4, Screen.Y, Width + 8, Height + 1);
+            DrawRect(HudPanel, Screen.X - Width * 0.5f - 4, Screen.Y, Width + 8, Height + 1);
             DrawText(Label, Color, Screen.X - Width * 0.5f, Screen.Y);
         }
     }

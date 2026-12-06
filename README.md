@@ -9,21 +9,24 @@
 首局让五个席位都在第一次 AI 骚扰前出兵，再配合拆前哨、争资源和推主基地。开局共享库存为各席位保留首建与首兵的成本，之后由全队决定钱先用来补兵还是研究。可在俯视和自己单个单位的第一人称之间切换。
 
 - [首发玩法与完整玩家体验](Docs/GameDesign.md)
-- [软件架构：现状与目标](Docs/Architecture.md)
+- [首发版软件架构](Docs/Architecture.md)
 - [Workplan：里程碑、依赖与验收](Docs/Workplan.md)
 - [启动、试玩和开发工作流程](Docs/Workflow.md)
+- [Windows 打包、运行与验收](Docs/Release.md)
 
 ## 启动试玩
 
-在仓库根目录执行（需要 UE 5.8）：
+试玩者解压 Windows 包后双击 `EmpireDota.exe`，无需安装 UE。可先选 **Solo training** 熟悉操作；正式合作局由一人选 **Host LAN room**，另外四人按地址加入。
+
+开发者也可以在仓库根目录执行（需要 UE 5.8）：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Prototype.ps1 Play
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Prototype.ps1 Menu
 ```
 
-进入房间按 `1` 选剑士、按 `Enter` 开始。单人可完整试玩：农民采集运回主基地，在地块上造兵营，训练剑士，拆前哨并摧毁敌方主基地。`Host` 默认开五人房，`Host -Players 2` 开两人开发房，队友用 `Join -Address <房主IP>` 加入。详细按键和联机示例见[工作流程](Docs/Workflow.md)。
+先进入单人房，按 `1` 选剑士、`Enter` 开始。农民采集运回主基地，在地块上造兵营，训练剑士，拆前哨并摧毁敌方主基地。详细按键和联机示例见[工作流程](Docs/Workflow.md)。
 
-这是 UE 开发版。支持双视角，尚未完成五人真人平衡试玩和独立发布包。
+五席位已用真实联机连接做本机自动化回归；五人真人平衡和两台干净 Windows 机器的跨机验收仍需独立完成。
 
 ## 开发验证
 
