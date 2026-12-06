@@ -253,6 +253,10 @@ void AEmpireGrayboxArena::Damage(AEmpireGrayboxPiece& Target, int32 Amount)
     Target.SetPiece(State);
     if (State.Health > 0)
     {
+        if (State.Kind == EEmpirePieceKind::FriendlyBase)
+        {
+            NotifyMainBaseHit(Target.GetActorLocation());
+        }
         return;
     }
 

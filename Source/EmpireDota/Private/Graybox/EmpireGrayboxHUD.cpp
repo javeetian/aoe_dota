@@ -1,5 +1,6 @@
 #include "Graybox/EmpireGrayboxHUD.h"
 
+#include "EmpireGameState.h"
 #include "Engine/Canvas.h"
 #include "EngineUtils.h"
 #include "Graybox/EmpireGrayboxController.h"
@@ -141,6 +142,10 @@ void AEmpireGrayboxHUD::DrawMatch(const AEmpireGrayboxController& Player, const 
         DrawText(Me->FarmerRespawnSeconds > 0 ? FString::Printf(TEXT("Farmer returns in %ds"), Me->FarmerRespawnSeconds)
             : FString(TEXT("Objective: destroy the enemy Main Base to the east")), Accent, Canvas->ClipX * 0.5f, 36);
     }
+    if (View.Phase == EEmpireMatchPhase::InProgress)
+    {
+        DrawTeamSignals(Player, View.ElapsedSeconds);
+    }
 
     const float Bottom = Canvas->ClipY - 76;
     DrawRect(Panel, 0, Bottom, Canvas->ClipX, 76);
@@ -191,7 +196,7 @@ void AEmpireGrayboxHUD::DrawMatch(const AEmpireGrayboxController& Player, const 
         DrawText(TEXT("F farmer   G army   B build   T train at selected facility   U research at selected building"),
             Muted, 16, Bottom + 29);
     }
-    DrawText(TEXT("WASD pan   Wheel zoom   Left-click / drag select   Right-click move, gather, deliver or attack"),
+    DrawText(TEXT("WASD pan   Wheel zoom   Left select   Right order   R rally at cursor   Space focus"),
         Muted, 16, Bottom + 50);
 
     FVector2D End;
@@ -203,6 +208,49 @@ void AEmpireGrayboxHUD::DrawMatch(const AEmpireGrayboxController& Player, const 
         DrawLine(End.X, End.Y, Start.X, End.Y, Good, 1.0f);
         DrawLine(Start.X, End.Y, Start.X, Start.Y, Good, 1.0f);
     }
+}
+
+void AEmpireGrayboxHUD::DrawTeamSignals(const AEmpireGrayboxController& Player, int32 MatchSecond)
+{
+    const auto* State = GetWorld()->GetGameState<AEmpireGameState>();
+    const auto* Priority = Player.GetPriorityTeamSignal();
+    if (!State || !Priority)
+    {
+        return;
+    }
+
+    for (const auto& Signal : State->GetTeamSignals())
+    {
+        if (!Signal.IsActive(MatchSecond))
+        {
+            continue;
+        }
+        const bool bAlert = Signal.Kind == EEmpireTeamSignalKind::MainBaseUnderAttack;
+        FVector2D Screen;
+        if (!Player.ProjectWorldLocationToScreen(Signal.Location + FVector(0, 0, bAlert ? 210 : 45), Screen, true) ||
+            Screen.X < 54 || Screen.X > Canvas->ClipX - 54 || Screen.Y < 104 || Screen.Y > Canvas->ClipY - 110)
+        {
+            continue;
+        }
+        const FLinearColor Color = bAlert ? Danger : Good;
+        const float X = static_cast<float>(Screen.X);
+        const float Y = static_cast<float>(Screen.Y);
+        DrawLine(X, Y - 8, X + 8, Y, Color, 2.0f);
+        DrawLine(X + 8, Y, X, Y + 8, Color, 2.0f);
+        DrawLine(X, Y + 8, X - 8, Y, Color, 2.0f);
+        DrawLine(X - 8, Y, X, Y - 8, Color, 2.0f);
+        const FString Label = bAlert ? FString(TEXT("DEFEND")) : FString::Printf(TEXT("P%d RALLY"), Signal.SenderId);
+        float Width, Height;
+        GetTextSize(Label, Width, Height);
+        DrawRect(Panel, X - Width * 0.5f - 4, Y - 27, Width + 8, Height + 2);
+        DrawText(Label, Color, X - Width * 0.5f, Y - 26);
+    }
+
+    const bool bDefend = Priority->Kind == EEmpireTeamSignalKind::MainBaseUnderAttack;
+    const FString Banner = bDefend ? FString(TEXT("MAIN BASE UNDER ATTACK  |  SPACE TO FOCUS"))
+        : FString::Printf(TEXT("P%d RALLY  |  SPACE TO FOCUS"), Priority->SenderId);
+    DrawRect(Panel, 0, 62, Canvas->ClipX, 26);
+    DrawCentered(Banner, 66, bDefend ? Danger : Good, 1.05f);
 }
 
 void AEmpireGrayboxHUD::DrawPieces(const AEmpireGrayboxController& Player)

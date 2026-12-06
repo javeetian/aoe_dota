@@ -5,6 +5,8 @@
 #include "InputCoreTypes.h"
 #include "EmpireGrayboxController.generated.h"
 
+struct FEmpireTeamSignal;
+
 UCLASS()
 class EMPIREDOTA_API AEmpireGrayboxController : public AEmpirePlayerController
 {
@@ -18,6 +20,9 @@ public:
 
     UFUNCTION(Server, Reliable)
     void ServerIssueWorldOrder(const FEmpireWorldOrder& Order);
+
+    UFUNCTION(Server, Reliable)
+    void ServerPlaceRallyMarker(FIntPoint Cell);
 
     void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
 
@@ -36,11 +41,15 @@ private:
     UFUNCTION(Client, Reliable)
     void ClientConstructionResolved(EEmpireCommandResult Result);
 
+    UFUNCTION(Client, Reliable)
+    void ClientRallyMarkerResolved(EEmpireCommandResult Result);
+
     UFUNCTION()
     void OnRuleCommandResolved(EEmpireCommandKind Kind, EEmpireCommandResult Result);
 
     const FEmpireMatchSnapshot* GetSnapshot() const;
     const FEmpirePlayerView* GetLocalPlayerView() const;
+    const FEmpireTeamSignal* GetPriorityTeamSignal() const;
     AEmpireGrayboxPiece* PieceUnderCursor() const;
     bool CellUnderCursor(FIntPoint& Cell) const;
     bool CanSelect(const AEmpireGrayboxPiece& Piece) const;
@@ -57,6 +66,8 @@ private:
     void ToggleReady();
     void Train();
     void Research();
+    void MarkRally();
+    void FocusTeamSignal();
     void ZoomIn();
     void ZoomOut();
     void ShowFeedback(FString Message, bool bError = false);

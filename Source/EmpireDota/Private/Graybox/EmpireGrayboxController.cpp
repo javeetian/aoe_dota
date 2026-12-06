@@ -82,6 +82,8 @@ void AEmpireGrayboxController::SetupInputComponent()
     InputComponent->BindKey(EKeys::B, IE_Pressed, this, &AEmpireGrayboxController::ToggleBuild);
     InputComponent->BindKey(EKeys::T, IE_Pressed, this, &AEmpireGrayboxController::Train);
     InputComponent->BindKey(EKeys::U, IE_Pressed, this, &AEmpireGrayboxController::Research);
+    InputComponent->BindKey(EKeys::R, IE_Pressed, this, &AEmpireGrayboxController::MarkRally);
+    InputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &AEmpireGrayboxController::FocusTeamSignal);
     InputComponent->BindKey(EKeys::Enter, IE_Pressed, this, &AEmpireGrayboxController::ToggleReady);
     InputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AEmpireGrayboxController::ZoomIn);
     InputComponent->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AEmpireGrayboxController::ZoomOut);
@@ -138,6 +140,29 @@ const FEmpirePlayerView* AEmpireGrayboxController::GetLocalPlayerView() const
     const auto* View = GetSnapshot();
     return View ? View->Players.FindByPredicate([Id = GetMatchPlayerId()](const FEmpirePlayerView& Entry)
         { return Entry.PlayerId == Id; }) : nullptr;
+}
+
+const FEmpireTeamSignal* AEmpireGrayboxController::GetPriorityTeamSignal() const
+{
+    const auto* State = GetWorld()->GetGameState<AEmpireGameState>();
+    if (!State || State->Snapshot.Phase != EEmpireMatchPhase::InProgress)
+    {
+        return nullptr;
+    }
+
+    const FEmpireTeamSignal* LatestRally = nullptr;
+    for (const auto& Signal : State->GetTeamSignals())
+    {
+        if (Signal.IsActive(State->Snapshot.ElapsedSeconds))
+        {
+            if (Signal.Kind == EEmpireTeamSignalKind::MainBaseUnderAttack)
+            {
+                return &Signal;
+            }
+            LatestRally = &Signal;
+        }
+    }
+    return LatestRally;
 }
 
 bool AEmpireGrayboxController::IsInMatch() const
@@ -435,6 +460,51 @@ void AEmpireGrayboxController::Research()
     }
     Order.BuildingId = Piece->GetPiece().RuleId;
     ServerSubmitCommand(Order);
+}
+
+void AEmpireGrayboxController::MarkRally()
+{
+    if (!IsInMatch())
+    {
+        return;
+    }
+    FIntPoint Cell;
+    if (CellUnderCursor(Cell))
+    {
+        ServerPlaceRallyMarker(Cell);
+    }
+    else
+    {
+        ShowFeedback(TEXT("Point at the battlefield to mark a rally."), true);
+    }
+}
+
+void AEmpireGrayboxController::FocusTeamSignal()
+{
+    if (IsInMatch())
+    {
+        const auto* Signal = GetPriorityTeamSignal();
+        Focus = Signal ? Signal->Location : EmpireGraybox::ToWorld(EmpireGraybox::Home);
+    }
+}
+
+void AEmpireGrayboxController::ServerPlaceRallyMarker_Implementation(FIntPoint Cell)
+{
+    auto* Mode = GetWorld()->GetAuthGameMode<AEmpireGrayboxGameMode>();
+    auto* Arena = Mode ? Mode->GetArena() : nullptr;
+    ClientRallyMarkerResolved(Arena ? Arena->PlaceRallyMarker(*this, Cell) : EEmpireCommandResult::WrongPhase);
+}
+
+void AEmpireGrayboxController::ClientRallyMarkerResolved_Implementation(EEmpireCommandResult Result)
+{
+    using enum EEmpireCommandResult;
+    switch (Result)
+    {
+    case Accepted: ShowFeedback(TEXT("Rally marker shared with the team.")); break;
+    case Busy: ShowFeedback(TEXT("Wait before replacing your rally marker."), true); break;
+    case InvalidTarget: ShowFeedback(TEXT("Point at the battlefield to mark a rally."), true); break;
+    default: ShowFeedback(Explain(Result), true); break;
+    }
 }
 
 void AEmpireGrayboxController::ServerIssueWorldOrder_Implementation(const FEmpireWorldOrder& Order)

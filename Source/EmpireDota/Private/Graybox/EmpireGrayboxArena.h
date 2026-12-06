@@ -18,6 +18,7 @@ class AEmpireGrayboxArena : public AActor
 public:
     AEmpireGrayboxArena();
     EEmpireCommandResult IssueOrder(AEmpireGrayboxController& Player, const FEmpireWorldOrder& Order);
+    EEmpireCommandResult PlaceRallyMarker(const AEmpireGrayboxController& Player, FIntPoint Cell);
 
 protected:
     void BeginPlay() override;
@@ -61,6 +62,7 @@ private:
     void StepOutpost(float Delta);
     AEmpireGrayboxPiece* NearbyFriendly(FIntPoint From, int32 Reach) const;
     void Damage(AEmpireGrayboxPiece& Target, int32 Amount);
+    void NotifyMainBaseHit(const FVector& Location);
     const FEmpireMatchSnapshot* Snapshot() const;
 
     UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Ground;

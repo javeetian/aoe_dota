@@ -27,6 +27,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Prototype.ps1 Play
 - 右键按目标工作：地面移动，资源点采集，己方主基地让农民交货，敌方单位或建筑攻击。
 - 建造：`B` 开启；可以按 `1` 兵营、`2` 靶场、`3` 马厩、`4` 攻城工坊、`5` 城堡改选；左键空地块确认，`B` 或右键取消。
 - `T` 在选中的本职业生产建筑训练；`U` 在主基地研究携带量（60 食物、25 黄金），或在兵营为剑士研究护甲（35 食物、30 黄金）。两项科技分别消耗共享库存，不能花起步预留。
+- `R` 在鼠标位置放集结标记，全队可见，有效 12 个对局秒；每人同一时间只有一条。`Space` 定位：先看遇袭的主基地，其次看最近放置的有效集结标记，无信号时回到己方主基地。标记和定位都不改单位任务。
 
 ## 两人开发局与五人合作房
 
@@ -40,6 +41,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Prototype.ps1 Join
 ```
 
 默认端口为 UDP 7777。如果端口被占或局域网无法直连，先确认房主已进房并且防火墙允许该端口；改端口时房主和加入端加同一个 `-Port`。每人选不同席位并按 `Enter`。五人局可分配 `1/2`、`3`、`4`、`5`、`6`，开局只允许控制自己的一个农民和该兵种。两人局只需两人准备，但没有 AI 队友填剩余席位。
+
+协作检查：一个客户端把鼠标移到地面按 `R`，另一个把镜头移开再按 `Space`，确认能找回标记。让灰盒第一波民兵走到己方主基地（约 1:50 刷兵，到达还需走一段），实际掉血后双方都应看到 `MAIN BASE UNDER ATTACK`；这时 `Space` 优先回防位置，仍须玩家亲自派兵。
 
 ## 开发变更怎么走
 
@@ -64,3 +67,5 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Prototype.ps1 Buil
 4. **回到有画面的试玩。** 改镜头、鼠标、HUD 或地图后执行 `Play` 走一遍上面的单人流程；改权限、共享资源或同步时，加跑两人 `Host` / `Join`。发起五人试玩时记录五人的首兵时间、第一次拆前哨的分工和失利后能否重新组织进攻。
 
 编译需要 UE 5.8、MSVC、Windows SDK 和 .NET Framework SDK。遇到 `Could not find NetFxSDK install dir`，用 Visual Studio Installer 安装 **.NET Framework 4.8 SDK**。`Play` 使用 UE 的开发运行环境；`Build -Target Game` 只生成游戏二进制，不能当独立发布包运行。
+
+分阶段功能与验收标准见 [Workplan](Workplan.md)。

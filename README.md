@@ -8,8 +8,9 @@
 
 首局让五个席位都在第一次 AI 骚扰前出兵，再配合拆前哨、争资源和推主基地。开局共享库存为各席位保留首建与首兵的成本，之后由全队决定钱先用来补兵还是研究。先验证五人俯视协作，再接入滚轮拉近后的第一人称单兵操控。
 
-- [玩法设计与试玩验收](Docs/GameDesign.md)
-- [软件架构与服务器边界](Docs/Architecture.md)
+- [首发玩法与完整玩家体验](Docs/GameDesign.md)
+- [软件架构：现状与目标](Docs/Architecture.md)
+- [Workplan：里程碑、依赖与验收](Docs/Workplan.md)
 - [启动、试玩和开发工作流程](Docs/Workflow.md)
 
 ## 启动试玩

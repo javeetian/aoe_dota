@@ -158,6 +158,7 @@ public:
                 ChooseAndReady(*ExtraClients[1], EEmpireFacility::Workshop, EEmpireUnitType::Ram);
                 ChooseAndReady(*ExtraClients[2], EEmpireFacility::Castle, EEmpireUnitType::Guard);
                 ChooseAndReady(*Host, EEmpireFacility::ArcheryRange, EEmpireUnitType::Archer);
+                Issuer->ServerPlaceRallyMarker({0, -1});
             }
             ChooseAndReady(*Issuer, EEmpireFacility::Barracks, EEmpireUnitType::Swordsman);
             return Next(EStep::Farmers, TEXT("physical farmers"));
@@ -229,7 +230,29 @@ public:
             {
                 return Stop();
             }
-            return BeginGather(*Issuer, *Orders);
+            if (!Test.TestTrue(TEXT("A marker requested from the lobby was not published"), Server->GetTeamSignals().IsEmpty()))
+            {
+                return Stop();
+            }
+            Issuer->ServerPlaceRallyMarker({10000, 10000});
+            Issuer->ServerPlaceRallyMarker(FIntPoint::ZeroValue);
+            Issuer->ServerPlaceRallyMarker({1, 0});
+            return Next(EStep::Rally, TEXT("a valid rally replicated to all clients"));
+        case EStep::Rally:
+        {
+            const auto* Marker = Server->FindTeamSignal(EEmpireTeamSignalKind::Rally, PlayerId);
+            if (!Marker)
+            {
+                return false;
+            }
+            if (!Test.TestTrue(TEXT("The valid rally survives an invalid cell and an immediate second request"),
+                Server->GetTeamSignals().Num() == 1 && Marker->Location.IsNearlyZero() &&
+                Marker->ExpiresAtSecond - Marker->PublishedSecond == 12))
+            {
+                return Stop();
+            }
+            return AllClientsSeeSignal(*Marker) ? BeginGather(*Issuer, *Orders) : false;
+        }
 
         case EStep::Pickup:
         {
@@ -319,6 +342,12 @@ public:
             {
                 return false;
             }
+            if (const auto* Marker = Viewer->FindTeamSignal(EEmpireTeamSignalKind::Rally, PlayerId);
+                Marker && !Test.TestFalse(TEXT("The client no longer considers the old rally active"),
+                    Marker->IsActive(ClientView.ElapsedSeconds)))
+            {
+                return Stop();
+            }
             FEmpireCommand Command;
             Command.Kind = EEmpireCommandKind::Train;
             Command.BuildingId = BuildingId;
@@ -360,6 +389,36 @@ public:
             {
                 return Stop();
             }
+            if (bNetworked)
+            {
+                return Next(EStep::BaseAlert, TEXT("an AI raid damaging the main base and notifying all clients"));
+            }
+            Issue(*Issuer, EEmpireWorldAction::Attack, SoldierId, Base);
+            return Next(EStep::Victory, TEXT("health-based victory on the player and server"));
+        }
+        case EStep::BaseAlert:
+        {
+            const auto* HomeBase = PieceOf(*Authority, EEmpirePieceKind::FriendlyBase);
+            if (!HomeBase)
+            {
+                return false;
+            }
+            const auto* Alert = Server->FindTeamSignal(EEmpireTeamSignalKind::MainBaseUnderAttack, 0);
+            if (HomeBase->GetPiece().Health == HomeBase->GetPiece().MaxHealth)
+            {
+                return Alert ? StopWithError(TEXT("The alert appeared before the main base took damage.")) : false;
+            }
+            if (!Test.TestTrue(TEXT("Actual main base damage produces a server-owned, time-limited alert"),
+                Alert && Alert->Location.Equals(HomeBase->GetActorLocation()) &&
+                Alert->ExpiresAtSecond - Alert->PublishedSecond == 8))
+            {
+                return Stop();
+            }
+            auto* Base = PieceOf(*Orders, EEmpirePieceKind::EnemyBase);
+            if (!Base || !AllClientsSeeSignal(*Alert))
+            {
+                return false;
+            }
             Issue(*Issuer, EEmpireWorldAction::Attack, SoldierId, Base);
             return Next(EStep::Victory, TEXT("health-based victory on the player and server"));
         }
@@ -399,7 +458,26 @@ public:
     }
 
 private:
-    enum class EStep { Join, Farmers, Ownership, Pickup, Delivery, Construction, Train, Army, Outpost, Victory, Teardown };
+    enum class EStep { Join, Farmers, Ownership, Rally, Pickup, Delivery, Construction, Train, Army, Outpost, BaseAlert, Victory, Teardown };
+
+    static bool AllClientsSeeSignal(const FEmpireTeamSignal& Signal)
+    {
+        int32 Observers = 0;
+        for (const FWorldContext& Context : GEditor->GetWorldContexts())
+        {
+            if (auto* World = Context.World(); Context.WorldType == EWorldType::PIE && World && World->GetNetMode() == NM_Client)
+            {
+                const auto* State = World->GetGameState<AEmpireGameState>();
+                const auto* Remote = State ? State->FindTeamSignal(Signal.Kind, Signal.SenderId) : nullptr;
+                if (!Remote || !Remote->IsActive(State->Snapshot.ElapsedSeconds) || !Remote->Location.Equals(Signal.Location))
+                {
+                    return false;
+                }
+                ++Observers;
+            }
+        }
+        return Observers == 4;
+    }
 
     bool BeginGather(AEmpireGrayboxController& Issuer, UWorld& Orders)
     {
