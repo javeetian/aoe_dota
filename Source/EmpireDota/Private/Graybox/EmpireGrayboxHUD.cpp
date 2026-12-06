@@ -23,7 +23,7 @@ FString PieceName(const FEmpirePieceState& State)
     case EEmpirePieceKind::FriendlyBase: return TEXT("Main Base");
     case EEmpirePieceKind::EnemyBase: return TEXT("Enemy Main Base");
     case EEmpirePieceKind::Outpost: return TEXT("Enemy Outpost");
-    case EEmpirePieceKind::EnemyUnit: return TEXT("Militia");
+    case EEmpirePieceKind::EnemyUnit: return EnemyName(State.EnemyRole);
     case EEmpirePieceKind::Plot: return TEXT("Building plot");
     case EEmpirePieceKind::Facility: return FacilityName(State.Facility);
     case EEmpirePieceKind::Resource: return ResourceName(State.Resource);
@@ -162,6 +162,10 @@ void AEmpireGrayboxHUD::DrawMatch(const AEmpireGrayboxController& Player, const 
         {
             const auto& State = Selected->GetPiece();
             Detail = PieceName(State);
+            if (State.EscortTargetId > 0)
+            {
+                Detail += TEXT("   Escorting");
+            }
             if (State.MaxHealth > 0)
             {
                 Detail += FString::Printf(TEXT("   HP %d/%d"), State.Health, State.MaxHealth);
@@ -196,7 +200,10 @@ void AEmpireGrayboxHUD::DrawMatch(const AEmpireGrayboxController& Player, const 
         DrawText(TEXT("F farmer   G army   B build   T train at selected facility   U research at selected building"),
             Muted, 16, Bottom + 29);
     }
-    DrawText(TEXT("WASD pan   Wheel zoom   Left select   Right order   R rally at cursor   Space focus"),
+    const auto* Me = Player.GetLocalPlayerView();
+    DrawText(Me && Me->Troop == EEmpireUnitType::Guard
+        ? TEXT("WASD pan   Wheel zoom   Right-click an ally to escort   R rally   Space focus")
+        : TEXT("WASD pan   Wheel zoom   Left select   Right order   R rally at cursor   Space focus"),
         Muted, 16, Bottom + 50);
 
     FVector2D End;
@@ -226,20 +233,22 @@ void AEmpireGrayboxHUD::DrawTeamSignals(const AEmpireGrayboxController& Player, 
             continue;
         }
         const bool bAlert = Signal.Kind == EEmpireTeamSignalKind::MainBaseUnderAttack;
+        const bool bWarning = Signal.Kind == EEmpireTeamSignalKind::RaidApproaching;
         FVector2D Screen;
         if (!Player.ProjectWorldLocationToScreen(Signal.Location + FVector(0, 0, bAlert ? 210 : 45), Screen, true) ||
             Screen.X < 54 || Screen.X > Canvas->ClipX - 54 || Screen.Y < 104 || Screen.Y > Canvas->ClipY - 110)
         {
             continue;
         }
-        const FLinearColor Color = bAlert ? Danger : Good;
+        const FLinearColor Color = bAlert ? Danger : bWarning ? Accent : Good;
         const float X = static_cast<float>(Screen.X);
         const float Y = static_cast<float>(Screen.Y);
         DrawLine(X, Y - 8, X + 8, Y, Color, 2.0f);
         DrawLine(X + 8, Y, X, Y + 8, Color, 2.0f);
         DrawLine(X, Y + 8, X - 8, Y, Color, 2.0f);
         DrawLine(X - 8, Y, X, Y - 8, Color, 2.0f);
-        const FString Label = bAlert ? FString(TEXT("DEFEND")) : FString::Printf(TEXT("P%d RALLY"), Signal.SenderId);
+        const FString Label = bAlert ? FString(TEXT("DEFEND")) : bWarning ? FString(TEXT("RAID APPROACH"))
+            : FString::Printf(TEXT("P%d RALLY"), Signal.SenderId);
         float Width, Height;
         GetTextSize(Label, Width, Height);
         DrawRect(Panel, X - Width * 0.5f - 4, Y - 27, Width + 8, Height + 2);
@@ -247,10 +256,13 @@ void AEmpireGrayboxHUD::DrawTeamSignals(const AEmpireGrayboxController& Player, 
     }
 
     const bool bDefend = Priority->Kind == EEmpireTeamSignalKind::MainBaseUnderAttack;
+    const bool bWarning = Priority->Kind == EEmpireTeamSignalKind::RaidApproaching;
     const FString Banner = bDefend ? FString(TEXT("MAIN BASE UNDER ATTACK  |  SPACE TO FOCUS"))
+        : bWarning ? FString::Printf(TEXT("FIRST RAID IN %ds  |  MAIN CROSSING  |  SPACE TO FOCUS"),
+            Priority->ExpiresAtSecond - MatchSecond)
         : FString::Printf(TEXT("P%d RALLY  |  SPACE TO FOCUS"), Priority->SenderId);
     DrawRect(Panel, 0, 62, Canvas->ClipX, 26);
-    DrawCentered(Banner, 66, bDefend ? Danger : Good, 1.05f);
+    DrawCentered(Banner, 66, bDefend ? Danger : bWarning ? Accent : Good, 1.05f);
 }
 
 void AEmpireGrayboxHUD::DrawPieces(const AEmpireGrayboxController& Player)

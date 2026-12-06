@@ -41,13 +41,15 @@ private:
         int32 NextCell = 0;
         float WorkTime = 0;
         float AttackCooldown = 0;
+        float DecisionCooldown = 0;
+        bool bRaider = false;
     };
 
     void BuildScenery();
     void SpawnBoardActors();
     AEmpireGrayboxPiece* SpawnPiece(FIntPoint Cell, const FEmpirePieceState& State);
     void Reconcile(const FEmpireMatchSnapshot& View);
-    void SpawnEnemy(FIntPoint Cell, bool bRaid);
+    void SpawnEnemy(FIntPoint Cell, EEmpireEnemyRole EnemyRole, bool bRaid);
     FIntPoint SpawnNear(FIntPoint Cell, int32 Choice) const;
     bool IsBusyFarmer(int32 UnitId, const FEmpireMatchSnapshot& View) const;
     bool IsPassable(FIntPoint Cell) const;
@@ -58,10 +60,17 @@ private:
     void StepGather(AEmpireGrayboxPiece& Piece, FAgent& Agent, float Delta);
     ETravel DeliverCargo(AEmpireGrayboxPiece& Piece, FAgent& Agent, float Delta);
     void StepConstruction(AEmpireGrayboxPiece& Piece, FAgent& Agent, float Delta);
+    void StepRaid(int32 MatchSecond);
+    void StepEnemy(AEmpireGrayboxPiece& Piece, FAgent& Agent, float Delta);
+    void StepEscort(AEmpireGrayboxPiece& Piece, FAgent& Agent, float Delta);
+    void SetEscortTarget(AEmpireGrayboxPiece& Guard, int32 RuleId);
     void StepAttack(AEmpireGrayboxPiece& Piece, FAgent& Agent, float Delta);
     void StepOutpost(float Delta);
     AEmpireGrayboxPiece* NearbyFriendly(FIntPoint From, int32 Reach) const;
-    void Damage(AEmpireGrayboxPiece& Target, int32 Amount);
+    AEmpireGrayboxPiece* EnemyTarget(FIntPoint From, EEmpireEnemyRole EnemyRole, const FAgent& Agent) const;
+    AEmpireGrayboxPiece* EscortFor(const AEmpireGrayboxPiece& Target) const;
+    void Damage(AEmpireGrayboxPiece& Target, int32 Amount, bool bRanged);
+    void NotifyRaidApproaching(int32 Lead);
     void NotifyMainBaseHit(const FVector& Location);
     const FEmpireMatchSnapshot* Snapshot() const;
 
@@ -75,6 +84,8 @@ private:
     TMap<TWeakObjectPtr<AEmpireGrayboxPiece>, FAgent> Agents;
     TWeakObjectPtr<AEmpireGrayboxPiece> MainBase;
     TWeakObjectPtr<AEmpireGrayboxPiece> Sentry;
+    bool bFiveSeatScenario = false;
+    bool bWarnedFirstRaid = false;
     int32 NextRaidSecond = 0;
     float OutpostCooldown = 0;
 };

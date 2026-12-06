@@ -88,7 +88,7 @@ AEmpireGrayboxArena::ETravel AEmpireGrayboxArena::Travel(
     }
 
     const auto& State = Piece.GetPiece();
-    double Budget = EmpireGraybox::UnitStyle(State.Unit).Speed * Delta;
+    double Budget = EmpireGraybox::CombatStyle(State).Speed * Delta;
     while (Budget > 0 && Agent.Path.IsValidIndex(Agent.NextCell))
     {
         FVector Waypoint = EmpireGraybox::ToWorld(Agent.Path[Agent.NextCell]);

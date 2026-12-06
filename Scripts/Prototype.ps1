@@ -15,7 +15,9 @@ param(
     [ValidateRange(1, 65535)]
     [int] $Port = 7777,
 
-    [string] $Address = '127.0.0.1'
+    [string] $Address = '127.0.0.1',
+
+    [switch] $Rapid
 )
 
 $ErrorActionPreference = 'Stop'
@@ -83,7 +85,7 @@ switch ($Action) {
         $Summary = Get-Content -LiteralPath $Index -Raw | ConvertFrom-Json
         $Summary.tests | Select-Object fullTestPath, state, warnings, errors | Format-Table -AutoSize
         Write-Host "Report: $Index"
-        $RequiredTests = @('GrayboxPlaythrough', 'GrayboxCoop', 'TwoPlayerSmoke')
+        $RequiredTests = @('GrayboxPlaythrough', 'GrayboxCoop', 'GrayboxCoopSpear', 'TwoPlayerSmoke')
         foreach ($Name in $RequiredTests) {
             if (-not ($Summary.tests | Where-Object { $_.fullTestPath -eq "EmpireDota.Editor.$Name" -and $_.state -eq 'Success' })) {
                 throw "UE test $Name did not pass. See $Index."
@@ -108,6 +110,9 @@ if ($Action -eq 'Host') {
     $URL = "${Map}?listen"
     if ($Players -ne 5) {
         $URL += "?EmpirePlayers=$Players"
+    }
+    if ($Rapid) {
+        $URL += '?EmpireScenario=Rapid'
     }
 } elseif ($Action -eq 'Join') {
     $URL = "${Address}:$Port"

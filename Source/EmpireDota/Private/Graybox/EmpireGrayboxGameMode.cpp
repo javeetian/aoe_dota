@@ -22,9 +22,12 @@ void AEmpireGrayboxGameMode::InitGame(const FString& MapName, const FString& Opt
     {
         RequiredPlayers = RequestedSize[0] - TEXT('0');
     }
+    bFiveSeatScenario = RequiredPlayers == 5 &&
+        !UGameplayStatics::ParseOption(Options, TEXT("EmpireScenario")).Equals(TEXT("Rapid"), ESearchCase::IgnoreCase);
 
     Super::InitGame(MapName, Options, Error);
-    UE_LOG(LogTemp, Display, TEXT("EmpireDota graybox lobby: %d player(s) required."), RequiredPlayers);
+    UE_LOG(LogTemp, Display, TEXT("EmpireDota graybox lobby: %d player(s) required; %s scenario."),
+        RequiredPlayers, bFiveSeatScenario ? TEXT("five-seat") : TEXT("rapid"));
 }
 
 void AEmpireGrayboxGameMode::StartPlay()

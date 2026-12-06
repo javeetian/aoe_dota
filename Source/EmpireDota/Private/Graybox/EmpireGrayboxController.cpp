@@ -150,6 +150,7 @@ const FEmpireTeamSignal* AEmpireGrayboxController::GetPriorityTeamSignal() const
         return nullptr;
     }
 
+    const FEmpireTeamSignal* Warning = nullptr;
     const FEmpireTeamSignal* LatestRally = nullptr;
     for (const auto& Signal : State->GetTeamSignals())
     {
@@ -159,10 +160,17 @@ const FEmpireTeamSignal* AEmpireGrayboxController::GetPriorityTeamSignal() const
             {
                 return &Signal;
             }
-            LatestRally = &Signal;
+            if (Signal.Kind == EEmpireTeamSignalKind::RaidApproaching)
+            {
+                Warning = &Signal;
+            }
+            else if (Signal.Kind == EEmpireTeamSignalKind::Rally)
+            {
+                LatestRally = &Signal;
+            }
         }
     }
-    return LatestRally;
+    return Warning ? Warning : LatestRally;
 }
 
 bool AEmpireGrayboxController::IsInMatch() const
@@ -319,11 +327,13 @@ void AEmpireGrayboxController::RightPressed()
     }
 
     FEmpireWorldOrder Order;
+    bool bHasGuard = false;
     for (const auto& Weak : Selection)
     {
         if (const auto* Piece = Weak.Get(); Piece && CanSelect(*Piece))
         {
             Order.UnitIds.Add(Piece->GetPiece().RuleId);
+            bHasGuard |= Piece->GetPiece().Unit == EEmpireUnitType::Guard;
         }
     }
     if (Order.UnitIds.IsEmpty())
@@ -339,6 +349,12 @@ void AEmpireGrayboxController::RightPressed()
         {
         case EEmpirePieceKind::Resource: Order.Action = EEmpireWorldAction::Gather; break;
         case EEmpirePieceKind::FriendlyBase: Order.Action = EEmpireWorldAction::Deliver; break;
+        case EEmpirePieceKind::FriendlyUnit:
+            if (bHasGuard && Target->GetPiece().PlayerId != GetMatchPlayerId())
+            {
+                Order.Action = EEmpireWorldAction::Escort;
+            }
+            break;
         case EEmpirePieceKind::EnemyBase:
         case EEmpirePieceKind::EnemyUnit:
         case EEmpirePieceKind::Outpost: Order.Action = EEmpireWorldAction::Attack; break;
@@ -530,6 +546,7 @@ void AEmpireGrayboxController::ClientWorldOrderResolved_Implementation(
     case EEmpireWorldAction::Gather: ShowFeedback(TEXT("Gathering: resources count when delivered.")); break;
     case EEmpireWorldAction::Deliver: ShowFeedback(TEXT("Farmer returning to the Main Base.")); break;
     case EEmpireWorldAction::Attack: ShowFeedback(TEXT("Attack ordered.")); break;
+    case EEmpireWorldAction::Escort: ShowFeedback(TEXT("Guard escorting ally: shares nearby ranged hits.")); break;
     default: ShowFeedback(TEXT("Move ordered.")); break;
     }
 }

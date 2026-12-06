@@ -16,7 +16,9 @@ public:
     void StartPlay() override;
 
     AEmpireGrayboxArena* GetArena() const { return Arena; }
+    bool UsesFiveSeatScenario() const { return bFiveSeatScenario; }
 
 private:
     UPROPERTY() TObjectPtr<AEmpireGrayboxArena> Arena;
+    bool bFiveSeatScenario = false;
 };

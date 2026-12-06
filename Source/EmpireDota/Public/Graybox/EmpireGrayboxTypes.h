@@ -21,7 +21,14 @@ enum class EEmpireResourceKind : uint8
 UENUM()
 enum class EEmpireWorldAction : uint8
 {
-    None, Move, Gather, Deliver, Construct, Attack
+    None, Move, Gather, Deliver, Construct, Attack, Escort
+};
+
+// World-only hostile types; they are not player loadouts or rule units.
+UENUM()
+enum class EEmpireEnemyRole : uint8
+{
+    None, Militia, Cavalry, Archer
 };
 
 USTRUCT()
@@ -41,6 +48,8 @@ struct FEmpirePieceState
     UPROPERTY() EEmpireResourceKind CarriedResource = EEmpireResourceKind::None;
     UPROPERTY() int32 CarriedAmount = 0;
     UPROPERTY() bool bConstructing = false;
+    UPROPERTY() EEmpireEnemyRole EnemyRole = EEmpireEnemyRole::None;
+    UPROPERTY() int32 EscortTargetId = 0;
 };
 
 USTRUCT()

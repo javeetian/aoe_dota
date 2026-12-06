@@ -1,6 +1,5 @@
 #include "Graybox/EmpireGrayboxArena.h"
 
-#include "Algo/Count.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
@@ -8,6 +7,7 @@
 #include "EmpireGameState.h"
 #include "Engine/World.h"
 #include "Graybox/EmpireGrayboxController.h"
+#include "Graybox/EmpireGrayboxGameMode.h"
 #include "Graybox/GrayboxMap.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
@@ -68,6 +68,8 @@ void AEmpireGrayboxArena::BeginPlay()
     SetActorTickEnabled(HasAuthority());
     if (HasAuthority())
     {
+        const auto* Mode = GetWorld()->GetAuthGameMode<AEmpireGrayboxGameMode>();
+        bFiveSeatScenario = Mode && Mode->UsesFiveSeatScenario();
         SpawnBoardActors();
     }
 }
@@ -127,9 +129,10 @@ void AEmpireGrayboxArena::SpawnBoardActors()
     BlockedCells.Add(Home);
     BlockedCells.Add(Enemy);
     BlockedCells.Add(Outpost);
+    const auto& Scenario = ScenarioFor(bFiveSeatScenario);
     MainBase = SpawnPiece(Home, Structure(EEmpirePieceKind::FriendlyBase, 300));
-    SpawnPiece(Enemy, Structure(EEmpirePieceKind::EnemyBase, 192));
-    Sentry = SpawnPiece(Outpost, Structure(EEmpirePieceKind::Outpost, 72));
+    SpawnPiece(Enemy, Structure(EEmpirePieceKind::EnemyBase, Scenario.EnemyBaseHealth));
+    Sentry = SpawnPiece(Outpost, Structure(EEmpirePieceKind::Outpost, Scenario.OutpostHealth));
 
     for (const FIntPoint Plot : Plots)
     {
@@ -144,22 +147,34 @@ void AEmpireGrayboxArena::SpawnBoardActors()
         FEmpirePieceState Resource;
         Resource.Kind = EEmpirePieceKind::Resource;
         Resource.Resource = Site.Type;
-        Resource.ResourceLeft = Site.Quantity;
-        if (SpawnPiece(Site.Cell, Resource))
+        Resource.ResourceLeft = bFiveSeatScenario ? Site.FiveSeatQuantity : Site.Quantity;
+        const FIntPoint Cell = bFiveSeatScenario ? Site.FiveSeatCell : Site.Cell;
+        if (SpawnPiece(Cell, Resource))
         {
-            BlockedCells.Add(Site.Cell);
+            BlockedCells.Add(Cell);
         }
     }
-    SpawnEnemy({8, 1}, false);
-    NextRaidSecond = FirstRaidSecond;
+    SpawnEnemy({8, 1}, EEmpireEnemyRole::Militia, false);
+    if (bFiveSeatScenario)
+    {
+        SpawnEnemy({5, 1}, EEmpireEnemyRole::Militia, false);
+        SpawnEnemy({6, 1}, EEmpireEnemyRole::Archer, false);
+        SpawnEnemy({10, 2}, EEmpireEnemyRole::Archer, false);
+    }
+    NextRaidSecond = Scenario.FirstRaidSecond;
 }
 
-void AEmpireGrayboxArena::SpawnEnemy(FIntPoint Cell, bool bRaid)
+void AEmpireGrayboxArena::SpawnEnemy(FIntPoint Cell, EEmpireEnemyRole EnemyRole, bool bRaid)
 {
-    if (auto* Piece = SpawnPiece(Cell, Structure(EEmpirePieceKind::EnemyUnit, EmpireGraybox::UnitStyle(
-        EEmpireUnitType::None).Health)))
+    FEmpirePieceState State;
+    State.Kind = EEmpirePieceKind::EnemyUnit;
+    State.EnemyRole = EnemyRole;
+    State.Health = State.MaxHealth = EmpireGraybox::CombatStyle(State).Health;
+    if (auto* Piece = SpawnPiece(Cell, State))
     {
         auto& Agent = Agents.Add(Piece);
+        Agent.Destination = Cell; // Home position for defenders.
+        Agent.bRaider = bRaid;
         if (bRaid)
         {
             Agent.Action = EEmpireWorldAction::Attack;
@@ -325,6 +340,10 @@ EEmpireCommandResult AEmpireGrayboxArena::IssueOrder(AEmpireGrayboxController& P
             if ((To.Kind != EEmpirePieceKind::EnemyBase && To.Kind != EEmpirePieceKind::EnemyUnit &&
                 To.Kind != EEmpirePieceKind::Outpost) || To.Health <= 0) { return InvalidTarget; }
             break;
+        case EEmpireWorldAction::Escort:
+            if (To.Kind != EEmpirePieceKind::FriendlyUnit || To.Health <= 0 ||
+                To.PlayerId == Player.GetMatchPlayerId()) { return InvalidTarget; }
+            break;
         default: return InvalidCommand;
         }
     }
@@ -353,10 +372,12 @@ EEmpireCommandResult AEmpireGrayboxArena::IssueOrder(AEmpireGrayboxController& P
             bBusy = true;
             continue;
         }
-        const bool bFarmer = Body->GetPiece().Unit == EEmpireUnitType::Farmer;
+        const auto Unit = Body->GetPiece().Unit;
+        const bool bFarmer = Unit == EEmpireUnitType::Farmer;
         const bool bWorking = Order.Action == EEmpireWorldAction::Gather || Order.Action == EEmpireWorldAction::Construct ||
             Order.Action == EEmpireWorldAction::Deliver;
-        if ((bWorking && !bFarmer) || (Order.Action == EEmpireWorldAction::Attack && bFarmer))
+        if ((bWorking && !bFarmer) || (Order.Action == EEmpireWorldAction::Attack && bFarmer) ||
+            (Order.Action == EEmpireWorldAction::Escort && Unit != EEmpireUnitType::Guard))
         {
             continue;
         }
@@ -368,6 +389,10 @@ EEmpireCommandResult AEmpireGrayboxArena::IssueOrder(AEmpireGrayboxController& P
         Agent->BuildType = Order.Facility;
         Agent->WorkTime = 0;
         Agent->bHasPath = false;
+        if (Unit == EEmpireUnitType::Guard)
+        {
+            SetEscortTarget(*Body, Order.Action == EEmpireWorldAction::Escort ? Target->GetPiece().RuleId : 0);
+        }
         bAssigned = true;
     }
     return bAssigned ? Accepted : bBusy ? Busy : InvalidTarget;
@@ -387,20 +412,7 @@ void AEmpireGrayboxArena::Tick(float DeltaSeconds)
     {
         return;
     }
-    if (View->ElapsedSeconds >= NextRaidSecond)
-    {
-        const int32 EnemyCount = Algo::CountIf(Agents, [](const auto& Entry)
-        {
-            const auto* Piece = Entry.Key.Get();
-            return Piece && Piece->GetPiece().Kind == EEmpirePieceKind::EnemyUnit;
-        });
-        if (EnemyCount < 8)
-        {
-            SpawnEnemy({9, -1}, true);
-        }
-        NextRaidSecond = View->ElapsedSeconds + EmpireGraybox::RaidInterval;
-    }
-
+    StepRaid(View->ElapsedSeconds);
     const float Step = FMath::Min(DeltaSeconds, 0.25f);
     for (auto It = Agents.CreateIterator(); It; ++It)
     {

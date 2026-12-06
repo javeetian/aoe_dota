@@ -7,16 +7,10 @@
 
 void AEmpireGrayboxArena::StepAgent(AEmpireGrayboxPiece& Piece, FAgent& Agent, float Delta)
 {
-    using namespace EmpireGraybox;
     Agent.AttackCooldown = FMath::Max(0.0f, Agent.AttackCooldown - Delta);
-    if (Agent.Action == EEmpireWorldAction::None && Piece.GetPiece().Kind == EEmpirePieceKind::EnemyUnit)
+    if (Piece.GetPiece().Kind == EEmpirePieceKind::EnemyUnit)
     {
-        if (auto* Victim = NearbyFriendly(ToCell(Piece.GetActorLocation()), 2))
-        {
-            Agent.Action = EEmpireWorldAction::Attack;
-            Agent.Target = Victim;
-            Agent.bHasPath = false;
-        }
+        StepEnemy(Piece, Agent, Delta);
     }
 
     switch (Agent.Action)
@@ -41,6 +35,9 @@ void AEmpireGrayboxArena::StepAgent(AEmpireGrayboxPiece& Piece, FAgent& Agent, f
         break;
     case EEmpireWorldAction::Attack:
         StepAttack(Piece, Agent, Delta);
+        break;
+    case EEmpireWorldAction::Escort:
+        StepEscort(Piece, Agent, Delta);
         break;
     default:
         break;
@@ -178,7 +175,7 @@ void AEmpireGrayboxArena::StepAttack(AEmpireGrayboxPiece& Piece, FAgent& Agent, 
         return;
     }
 
-    const auto Style = UnitStyle(Piece.GetPiece().Unit);
+    const auto Style = CombatStyle(Piece.GetPiece());
     const ETravel Status = Travel(Piece, Agent, ToCell(Target->GetActorLocation()), Style.Reach, Delta);
     if (Status == ETravel::Blocked)
     {
@@ -186,11 +183,62 @@ void AEmpireGrayboxArena::StepAttack(AEmpireGrayboxPiece& Piece, FAgent& Agent, 
     }
     if (Status == ETravel::Arrived && Agent.AttackCooldown <= 0.0f)
     {
-        const auto Kind = Target->GetPiece().Kind;
-        const bool bBuilding = Kind != EEmpirePieceKind::EnemyUnit && Kind != EEmpirePieceKind::FriendlyUnit;
-        Damage(*Target, bBuilding ? Style.BuildingDamage : Style.Damage);
+        Damage(*Target, AttackDamage(Piece.GetPiece(), Target->GetPiece()), Style.Reach > 1);
         Agent.AttackCooldown = Style.AttackInterval;
     }
+}
+
+void AEmpireGrayboxArena::StepEscort(AEmpireGrayboxPiece& Piece, FAgent& Agent, float Delta)
+{
+    const auto* Target = Agent.Target.Get();
+    if (!Target || Target->IsActorBeingDestroyed() || Target->GetPiece().Health <= 0 ||
+        Travel(Piece, Agent, EmpireGraybox::ToCell(Target->GetActorLocation()), 1, Delta) == ETravel::Blocked)
+    {
+        Agent.Action = EEmpireWorldAction::None;
+        Agent.Target.Reset();
+        SetEscortTarget(Piece, 0);
+    }
+}
+
+void AEmpireGrayboxArena::SetEscortTarget(AEmpireGrayboxPiece& Guard, int32 RuleId)
+{
+    auto State = Guard.GetPiece();
+    if (State.EscortTargetId != RuleId)
+    {
+        State.EscortTargetId = RuleId;
+        Guard.SetPiece(State);
+    }
+}
+
+AEmpireGrayboxPiece* AEmpireGrayboxArena::EscortFor(const AEmpireGrayboxPiece& Target) const
+{
+    using namespace EmpireGraybox;
+    const auto TargetCell = ToCell(Target.GetActorLocation());
+    int32 BestDistance = EscortRadius + 1;
+    AEmpireGrayboxPiece* Best = nullptr;
+    for (const auto& Entry : FriendlyUnits)
+    {
+        auto* Guard = Entry.Value.Get();
+        if (!Guard || Guard->IsActorBeingDestroyed() || Guard->GetPiece().Unit != EEmpireUnitType::Guard ||
+            Guard->GetPiece().Health <= 0)
+        {
+            continue;
+        }
+        const auto* Agent = Agents.Find(Guard);
+        if (!Agent || Agent->Action != EEmpireWorldAction::Escort || Agent->Target.Get() != &Target)
+        {
+            continue;
+        }
+        const auto GuardCell = ToCell(Guard->GetActorLocation());
+        const int32 Range = Distance(GuardCell, TargetCell);
+        if ((Range < BestDistance || (Range == BestDistance && Best && Entry.Key < Best->GetPiece().RuleId)) &&
+            HasLine(GuardCell, TargetCell))
+        {
+            Best = Guard;
+            BestDistance = Range;
+        }
+    }
+    return Best;
 }
 
 AEmpireGrayboxPiece* AEmpireGrayboxArena::NearbyFriendly(FIntPoint From, int32 Reach) const
@@ -223,16 +271,17 @@ void AEmpireGrayboxArena::StepOutpost(float Delta)
         OutpostCooldown = FMath::Max(0.0f, OutpostCooldown - Delta);
         if (OutpostCooldown <= 0.0f)
         {
-            if (auto* Target = NearbyFriendly(EmpireGraybox::Outpost, 3))
+            const auto& Scenario = EmpireGraybox::ScenarioFor(bFiveSeatScenario);
+            if (auto* Target = NearbyFriendly(EmpireGraybox::Outpost, Scenario.OutpostReach))
             {
-                Damage(*Target, 7);
+                Damage(*Target, Scenario.OutpostDamage, true);
                 OutpostCooldown = 1.15f;
             }
         }
     }
 }
 
-void AEmpireGrayboxArena::Damage(AEmpireGrayboxPiece& Target, int32 Amount)
+void AEmpireGrayboxArena::Damage(AEmpireGrayboxPiece& Target, int32 Amount, bool bRanged)
 {
     auto State = Target.GetPiece();
     auto* Mode = GetWorld()->GetAuthGameMode<AEmpireGameMode>();
@@ -247,6 +296,16 @@ void AEmpireGrayboxArena::Damage(AEmpireGrayboxPiece& Target, int32 Amount)
             { return U.UnitId == Id; }))
         {
             Amount = FMath::Max(1, Amount - Unit->ArmorBonus);
+        }
+        if (bRanged && Amount >= 2)
+        {
+            if (auto* Guard = EscortFor(Target))
+            {
+                // Only one nearby escort absorbs part of this hit; redirected damage cannot trigger another escort.
+                const int32 Redirected = FMath::Min(EmpireGraybox::MaxEscortDamage, Amount / 2);
+                Damage(*Guard, Redirected, false);
+                Amount -= Redirected;
+            }
         }
     }
     State.Health = FMath::Max(0, State.Health - Amount);

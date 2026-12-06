@@ -16,12 +16,12 @@
 
 namespace
 {
-UWorld* GrayboxPIEWorld(ENetMode Mode)
+UWorld* SoloPIEWorld()
 {
     for (const FWorldContext& Context : GEditor->GetWorldContexts())
     {
         UWorld* World = Context.World();
-        if (Context.WorldType == EWorldType::PIE && World && World->GetNetMode() == Mode)
+        if (Context.WorldType == EWorldType::PIE && World && World->GetNetMode() == NM_Standalone)
         {
             return World;
         }
@@ -54,12 +54,12 @@ AEmpireGrayboxPiece* WoodNode(UWorld& World)
     return nullptr;
 }
 
-void ChooseAndReady(AEmpireGrayboxController& Player, EEmpireFacility Seat, EEmpireUnitType Troop)
+void ChooseAndReady(AEmpireGrayboxController& Player)
 {
     FEmpireCommand Command;
     Command.Kind = EEmpireCommandKind::ChooseLoadout;
-    Command.Seat = Seat;
-    Command.Troop = Troop;
+    Command.Seat = EEmpireFacility::Barracks;
+    Command.Troop = EEmpireUnitType::Swordsman;
     Player.ServerSubmitCommand(Command);
     Command.Kind = EEmpireCommandKind::SetReady;
     Command.bReady = true;
@@ -80,8 +80,8 @@ void Issue(AEmpireGrayboxController& Player, EEmpireWorldAction Action, int32 Un
 class FPlayEmpireGraybox final : public IAutomationLatentCommand
 {
 public:
-    FPlayEmpireGraybox(FAutomationTestBase& InTest, TStrongObjectPtr<ULevelEditorPlaySettings> InSettings, bool bInNetworked)
-        : Test(InTest), Settings(MoveTemp(InSettings)), bNetworked(bInNetworked)
+    FPlayEmpireGraybox(FAutomationTestBase& InTest, TStrongObjectPtr<ULevelEditorPlaySettings> InSettings)
+        : Test(InTest), Settings(MoveTemp(InSettings))
     {
     }
 
@@ -101,93 +101,48 @@ public:
             return false;
         }
 
-        auto* Authority = GrayboxPIEWorld(bNetworked ? NM_ListenServer : NM_Standalone);
-        auto* Orders = bNetworked ? GrayboxPIEWorld(NM_Client) : Authority;
-        if (!Authority || !Orders || !Authority->GetAuthGameMode<AEmpireGrayboxGameMode>())
+        auto* Authority = SoloPIEWorld();
+        const auto* Mode = Authority ? Authority->GetAuthGameMode<AEmpireGrayboxGameMode>() : nullptr;
+        if (!Mode)
         {
             return false;
         }
-        auto* Host = Cast<AEmpireGrayboxController>(Authority->GetFirstPlayerController());
-        auto* Issuer = Cast<AEmpireGrayboxController>(Orders->GetFirstPlayerController());
+        auto* Issuer = Cast<AEmpireGrayboxController>(Authority->GetFirstPlayerController());
         const auto* Server = Authority->GetGameState<AEmpireGameState>();
-        const auto* Viewer = Orders->GetGameState<AEmpireGameState>();
-        if (!Host || !Issuer || !Server || !Viewer || !Issuer->IsLocalController())
+        if (!Issuer || !Server || !Issuer->IsLocalController())
         {
             return false;
         }
         const int32 PlayerId = Issuer->GetMatchPlayerId();
         const auto& ServerView = Server->Snapshot;
-        const auto& ClientView = Viewer->Snapshot;
-        const int32 ExpectedPlayers = bNetworked ? 5 : 1;
 
         switch (Step)
         {
         case EStep::Join:
         {
-            if (PlayerId == 0 || Host->GetMatchPlayerId() == 0 || ClientView.Players.Num() != ExpectedPlayers)
+            if (PlayerId == 0 || ServerView.Players.Num() != 1)
             {
                 return false;
             }
-            if (!Test.TestTrue(TEXT("The graybox uses the intended default map, room size and owning controller"),
-                ServerView.RequiredPlayers == ExpectedPlayers && ClientView.RequiredPlayers == ExpectedPlayers &&
-                Issuer->HasAuthority() != bNetworked && (!bNetworked || Host->GetMatchPlayerId() != PlayerId)))
+            if (!Test.TestTrue(TEXT("Standalone uses a single seat and the rapid scenario"), ServerView.RequiredPlayers == 1 &&
+                Issuer->HasAuthority() && !Mode->UsesFiveSeatScenario()))
             {
                 return Stop();
             }
-            if (bNetworked)
-            {
-                TArray<AEmpireGrayboxController*> ExtraClients;
-                for (const FWorldContext& Context : GEditor->GetWorldContexts())
-                {
-                    UWorld* World = Context.World();
-                    if (Context.WorldType == EWorldType::PIE && World && World != Orders && World->GetNetMode() == NM_Client)
-                    {
-                        auto* Extra = Cast<AEmpireGrayboxController>(World->GetFirstPlayerController());
-                        if (!Extra || Extra->GetMatchPlayerId() == 0)
-                        {
-                            return false;
-                        }
-                        ExtraClients.Add(Extra);
-                    }
-                }
-                if (ExtraClients.Num() != 3)
-                {
-                    return false;
-                }
-                ChooseAndReady(*ExtraClients[0], EEmpireFacility::Stable, EEmpireUnitType::Knight);
-                ChooseAndReady(*ExtraClients[1], EEmpireFacility::Workshop, EEmpireUnitType::Ram);
-                ChooseAndReady(*ExtraClients[2], EEmpireFacility::Castle, EEmpireUnitType::Guard);
-                ChooseAndReady(*Host, EEmpireFacility::ArcheryRange, EEmpireUnitType::Archer);
-                Issuer->ServerPlaceRallyMarker({0, -1});
-            }
-            ChooseAndReady(*Issuer, EEmpireFacility::Barracks, EEmpireUnitType::Swordsman);
+            ChooseAndReady(*Issuer);
             return Next(EStep::Farmers, TEXT("physical farmers"));
         }
         case EStep::Farmers:
         {
-            if (ClientView.Phase != EEmpireMatchPhase::InProgress ||
-                ClientView.Units.Num() != ExpectedPlayers)
+            if (ServerView.Phase != EEmpireMatchPhase::InProgress || ServerView.Units.Num() != 1)
             {
                 return false;
             }
-            for (const auto& Seat : ClientView.Players)
-            {
-                const auto* Body = Seat.FarmerId > 0 ? PieceOf(*Orders, EEmpirePieceKind::FriendlyUnit, Seat.FarmerId) : nullptr;
-                if (!Body)
-                {
-                    return false;
-                }
-                if (!Test.TestTrue(TEXT("Each seat's farmer is visible with its distinct player ID"),
-                    Body->GetPiece().PlayerId == Seat.PlayerId && Body->GetPiece().Unit == EEmpireUnitType::Farmer))
-                {
-                    return Stop();
-                }
-            }
-            const auto* Unit = ClientView.Units.FindByPredicate([PlayerId](const FEmpireUnitView& U)
+            const auto* Unit = ServerView.Units.FindByPredicate([PlayerId](const FEmpireUnitView& U)
                 { return U.OwnerId == PlayerId && U.Type == EEmpireUnitType::Farmer; });
-            auto* Farmer = Unit ? PieceOf(*Orders, EEmpirePieceKind::FriendlyUnit, Unit->UnitId) : nullptr;
+            auto* Farmer = Unit ? PieceOf(*Authority, EEmpirePieceKind::FriendlyUnit, Unit->UnitId) : nullptr;
             auto* Resource = WoodNode(*Authority);
-            if (!Farmer || !Resource || !WoodNode(*Orders))
+            if (!Farmer || !Resource)
             {
                 return false;
             }
@@ -196,62 +151,8 @@ public:
             InitialPosition = Farmer->GetActorLocation();
             InitialWood = ServerView.Available.Wood;
             InitialNodeAmount = Resource->GetPiece().ResourceLeft;
-            if (bNetworked)
-            {
-                const auto* HostUnit = ClientView.Units.FindByPredicate([PlayerId](const FEmpireUnitView& U)
-                    { return U.OwnerId != PlayerId && U.Type == EEmpireUnitType::Farmer; });
-                if (!HostUnit || !PieceOf(*Orders, EEmpirePieceKind::FriendlyUnit, HostUnit->UnitId))
-                {
-                    return false;
-                }
-                Issuer->OnWorldOrderResolved().AddLambda([Result = RejectedOrder](EEmpireWorldAction Action, EEmpireCommandResult Reply)
-                {
-                    if (Action == EEmpireWorldAction::Move)
-                    {
-                        *Result = Reply;
-                    }
-                });
-                FEmpireWorldOrder WrongOwner;
-                WrongOwner.Action = EEmpireWorldAction::Move;
-                WrongOwner.UnitIds.Add(HostUnit->UnitId);
-                WrongOwner.Destination = {-12, 1};
-                Issuer->ServerIssueWorldOrder(WrongOwner);
-                return Next(EStep::Ownership, TEXT("rejection of a remote command to another player's farmer"));
-            }
-            return BeginGather(*Issuer, *Orders);
-        }
-        case EStep::Ownership:
-            if (!RejectedOrder->IsSet())
-            {
-                return false;
-            }
-            if (!Test.TestEqual(TEXT("Another player's farmer rejects a real client RPC"),
-                RejectedOrder->GetValue(), EEmpireCommandResult::NotOwned))
-            {
-                return Stop();
-            }
-            if (!Test.TestTrue(TEXT("A marker requested from the lobby was not published"), Server->GetTeamSignals().IsEmpty()))
-            {
-                return Stop();
-            }
-            Issuer->ServerPlaceRallyMarker({10000, 10000});
-            Issuer->ServerPlaceRallyMarker(FIntPoint::ZeroValue);
-            Issuer->ServerPlaceRallyMarker({1, 0});
-            return Next(EStep::Rally, TEXT("a valid rally replicated to all clients"));
-        case EStep::Rally:
-        {
-            const auto* Marker = Server->FindTeamSignal(EEmpireTeamSignalKind::Rally, PlayerId);
-            if (!Marker)
-            {
-                return false;
-            }
-            if (!Test.TestTrue(TEXT("The valid rally survives an invalid cell and an immediate second request"),
-                Server->GetTeamSignals().Num() == 1 && Marker->Location.IsNearlyZero() &&
-                Marker->ExpiresAtSecond - Marker->PublishedSecond == 12))
-            {
-                return Stop();
-            }
-            return AllClientsSeeSignal(*Marker) ? BeginGather(*Issuer, *Orders) : false;
+            Issue(*Issuer, EEmpireWorldAction::Gather, FarmerId, Resource);
+            return Next(EStep::Pickup, TEXT("wood carried by the farmer"));
         }
 
         case EStep::Pickup:
@@ -287,12 +188,12 @@ public:
                 }
                 bSawDelivery = true;
             }
-            if (!bSawDelivery || ClientView.Available.Wood < InitialWood + Carried)
+            if (!bSawDelivery)
             {
                 return false;
             }
             AEmpireGrayboxPiece* Plot = nullptr;
-            for (TActorIterator<AEmpireGrayboxPiece> It(Orders); It; ++It)
+            for (TActorIterator<AEmpireGrayboxPiece> It(Authority); It; ++It)
             {
                 if (It->GetPiece().Kind == EEmpirePieceKind::Plot &&
                     (!Plot || It->GetActorLocation().Y > Plot->GetActorLocation().Y))
@@ -302,7 +203,7 @@ public:
             }
             if (!Plot)
             {
-                return StopWithError(TEXT("No vacant plot was replicated."));
+                return StopWithError(TEXT("No vacant plot exists."));
             }
             if (!Test.TestEqual(TEXT("No military building exists before the plot order"), ServerView.Buildings.Num(), 1))
             {
@@ -335,18 +236,12 @@ public:
         }
         case EStep::Train:
         {
-            const auto* Site = PieceOf(*Orders, EEmpirePieceKind::Facility, BuildingId);
-            const auto* Building = ClientView.Buildings.FindByPredicate([Id = BuildingId](const FEmpireBuildingView& B)
+            const auto* Site = PieceOf(*Authority, EEmpirePieceKind::Facility, BuildingId);
+            const auto* Building = ServerView.Buildings.FindByPredicate([Id = BuildingId](const FEmpireBuildingView& B)
                 { return B.BuildingId == Id; });
             if (!Site || Site->GetPiece().bConstructing || !Building || Building->ConstructionSeconds != 0)
             {
                 return false;
-            }
-            if (const auto* Marker = Viewer->FindTeamSignal(EEmpireTeamSignalKind::Rally, PlayerId);
-                Marker && !Test.TestFalse(TEXT("The client no longer considers the old rally active"),
-                    Marker->IsActive(ClientView.ElapsedSeconds)))
-            {
-                return Stop();
             }
             FEmpireCommand Command;
             Command.Kind = EEmpireCommandKind::Train;
@@ -357,10 +252,10 @@ public:
         }
         case EStep::Army:
         {
-            const auto* Unit = ClientView.Units.FindByPredicate([PlayerId](const FEmpireUnitView& U)
+            const auto* Unit = ServerView.Units.FindByPredicate([PlayerId](const FEmpireUnitView& U)
                 { return U.OwnerId == PlayerId && U.Type == EEmpireUnitType::Swordsman; });
-            const auto* Soldier = Unit ? PieceOf(*Orders, EEmpirePieceKind::FriendlyUnit, Unit->UnitId) : nullptr;
-            auto* Tower = PieceOf(*Orders, EEmpirePieceKind::Outpost);
+            const auto* Soldier = Unit ? PieceOf(*Authority, EEmpirePieceKind::FriendlyUnit, Unit->UnitId) : nullptr;
+            auto* Tower = PieceOf(*Authority, EEmpirePieceKind::Outpost);
             if (!Soldier || !Tower)
             {
                 return false;
@@ -377,11 +272,11 @@ public:
         }
         case EStep::Outpost:
         {
-            if (PieceOf(*Orders, EEmpirePieceKind::Outpost) || PieceOf(*Authority, EEmpirePieceKind::Outpost))
+            if (PieceOf(*Authority, EEmpirePieceKind::Outpost))
             {
                 return false;
             }
-            auto* Base = PieceOf(*Orders, EEmpirePieceKind::EnemyBase);
+            const auto* Base = PieceOf(*Authority, EEmpirePieceKind::EnemyBase);
             const auto* Soldier = PieceOf(*Authority, EEmpirePieceKind::FriendlyUnit, SoldierId);
             if (!Test.TestTrue(TEXT("The defended outpost deals damage but destroying it does not end the game"),
                 Soldier && Soldier->GetPiece().Health < Soldier->GetPiece().MaxHealth &&
@@ -389,12 +284,39 @@ public:
             {
                 return Stop();
             }
-            if (bNetworked)
+            return Next(EStep::RapidRaid, TEXT("the rapid scenario's one-militia first raid"));
+        }
+        case EStep::RapidRaid:
+        {
+            const auto* Warning = Server->FindTeamSignal(EEmpireTeamSignalKind::RaidApproaching, 0);
+            int32 EnemyCount = 0;
+            for (TActorIterator<AEmpireGrayboxPiece> It(Authority); It; ++It)
             {
-                return Next(EStep::BaseAlert, TEXT("an AI raid damaging the main base and notifying all clients"));
+                if (It->GetPiece().Kind == EEmpirePieceKind::EnemyUnit)
+                {
+                    if (It->GetPiece().EnemyRole != EEmpireEnemyRole::Militia)
+                    {
+                        return StopWithError(TEXT("The rapid profile spawned a mixed raid."));
+                    }
+                    ++EnemyCount;
+                }
             }
-            Issue(*Issuer, EEmpireWorldAction::Attack, SoldierId, Base);
-            return Next(EStep::Victory, TEXT("health-based victory on the player and server"));
+            if (ServerView.ElapsedSeconds < 110)
+            {
+                return EnemyCount > 1 ? StopWithError(TEXT("The rapid raider launched too early.")) : false;
+            }
+            if (EnemyCount <= 1)
+            {
+                return false;
+            }
+            if (!Test.TestTrue(TEXT("Rapid first raid warns at 95s and adds only one militia about 110s"),
+                Warning && Warning->PublishedSecond == 95 && Warning->ExpiresAtSecond == 110 &&
+                ServerView.ElapsedSeconds <= 111 && EnemyCount == 2))
+            {
+                return Stop();
+            }
+            Test.AddInfo(FString::Printf(TEXT("M1 solo rapid: first militia raid observed at %ds."), ServerView.ElapsedSeconds));
+            return Next(EStep::BaseAlert, TEXT("actual damage from the rapid raider"));
         }
         case EStep::BaseAlert:
         {
@@ -414,41 +336,28 @@ public:
             {
                 return Stop();
             }
-            auto* Base = PieceOf(*Orders, EEmpirePieceKind::EnemyBase);
-            if (!Base || !AllClientsSeeSignal(*Alert))
+            auto* Base = PieceOf(*Authority, EEmpirePieceKind::EnemyBase);
+            if (!Base)
             {
                 return false;
             }
             Issue(*Issuer, EEmpireWorldAction::Attack, SoldierId, Base);
-            return Next(EStep::Victory, TEXT("health-based victory on the player and server"));
+            return Next(EStep::Victory, TEXT("health-based victory after the quick raid"));
         }
         case EStep::Victory:
         {
             const auto* Base = PieceOf(*Authority, EEmpirePieceKind::EnemyBase);
-            const auto* ReplicatedBase = PieceOf(*Orders, EEmpirePieceKind::EnemyBase);
             if (Base && Base->GetPiece().Health > 0 && Base->GetPiece().Health < Base->GetPiece().MaxHealth &&
                 ServerView.Phase == EEmpireMatchPhase::InProgress)
             {
                 bSawCombat = true;
             }
-            if (ClientView.Phase != EEmpireMatchPhase::Victory || !ReplicatedBase || ReplicatedBase->GetPiece().Health > 0)
+            if (ServerView.Phase != EEmpireMatchPhase::Victory || !Base)
             {
                 return false;
             }
-            for (const FWorldContext& Context : GEditor->GetWorldContexts())
-            {
-                UWorld* World = Context.World();
-                if (Context.WorldType == EWorldType::PIE && World && World->GetNetMode() == NM_Client)
-                {
-                    const auto* Peer = World->GetGameState<AEmpireGameState>();
-                    if (!Peer || Peer->Snapshot.Phase != EEmpireMatchPhase::Victory)
-                    {
-                        return false;
-                    }
-                }
-            }
             Test.TestTrue(TEXT("Damage precedes victory, which requires zero enemy main base HP"),
-                bSawCombat && Base && Base->GetPiece().Health == 0 && ServerView.Phase == EEmpireMatchPhase::Victory);
+                bSawCombat && Base->GetPiece().Health == 0);
             return Stop();
         }
         case EStep::Teardown:
@@ -458,32 +367,7 @@ public:
     }
 
 private:
-    enum class EStep { Join, Farmers, Ownership, Rally, Pickup, Delivery, Construction, Train, Army, Outpost, BaseAlert, Victory, Teardown };
-
-    static bool AllClientsSeeSignal(const FEmpireTeamSignal& Signal)
-    {
-        int32 Observers = 0;
-        for (const FWorldContext& Context : GEditor->GetWorldContexts())
-        {
-            if (auto* World = Context.World(); Context.WorldType == EWorldType::PIE && World && World->GetNetMode() == NM_Client)
-            {
-                const auto* State = World->GetGameState<AEmpireGameState>();
-                const auto* Remote = State ? State->FindTeamSignal(Signal.Kind, Signal.SenderId) : nullptr;
-                if (!Remote || !Remote->IsActive(State->Snapshot.ElapsedSeconds) || !Remote->Location.Equals(Signal.Location))
-                {
-                    return false;
-                }
-                ++Observers;
-            }
-        }
-        return Observers == 4;
-    }
-
-    bool BeginGather(AEmpireGrayboxController& Issuer, UWorld& Orders)
-    {
-        Issue(Issuer, EEmpireWorldAction::Gather, FarmerId, WoodNode(Orders));
-        return Next(EStep::Pickup, TEXT("wood carried by the farmer"));
-    }
+    enum class EStep { Join, Farmers, Pickup, Delivery, Construction, Train, Army, Outpost, RapidRaid, BaseAlert, Victory, Teardown };
 
     bool Next(EStep NewStep, const TCHAR* Name)
     {
@@ -514,8 +398,6 @@ private:
 
     FAutomationTestBase& Test;
     TStrongObjectPtr<ULevelEditorPlaySettings> Settings;
-    const bool bNetworked;
-    TSharedRef<TOptional<EEmpireCommandResult>> RejectedOrder = MakeShared<TOptional<EEmpireCommandResult>>();
     EStep Step = EStep::Join;
     const TCHAR* StepName = TEXT("graybox lobby");
     double Deadline = FPlatformTime::Seconds() + 60.0;
@@ -531,7 +413,7 @@ private:
     bool bSawCombat = false;
 };
 
-bool RunGraybox(FAutomationTestBase& Test, bool bNetworked)
+bool RunGraybox(FAutomationTestBase& Test)
 {
     if (!GEditor || GEditor->IsPlaySessionInProgress())
     {
@@ -540,9 +422,9 @@ bool RunGraybox(FAutomationTestBase& Test, bool bNetworked)
     }
 
     TStrongObjectPtr<ULevelEditorPlaySettings> Settings(NewObject<ULevelEditorPlaySettings>());
-    Settings->SetPlayNetMode(bNetworked ? EPlayNetMode::PIE_ListenServer : EPlayNetMode::PIE_Standalone);
+    Settings->SetPlayNetMode(EPlayNetMode::PIE_Standalone);
     Settings->SetRunUnderOneProcess(true);
-    Settings->SetPlayNumberOfClients(bNetworked ? 5 : 1);
+    Settings->SetPlayNumberOfClients(1);
     Settings->bLaunchSeparateServer = false;
     Settings->NetworkEmulationSettings.bIsNetworkEmulationEnabled = false;
 
@@ -551,7 +433,7 @@ bool RunGraybox(FAutomationTestBase& Test, bool bNetworked)
     Request.GlobalMapOverride = TEXT("/Engine/Maps/Entry");
     Request.bAllowOnlineSubsystem = false;
     GEditor->RequestPlaySession(Request);
-    FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FPlayEmpireGraybox>(Test, MoveTemp(Settings), bNetworked));
+    FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FPlayEmpireGraybox>(Test, MoveTemp(Settings)));
     return true;
 }
 }
@@ -561,15 +443,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEmpireGrayboxPlaythrough, "EmpireDota.Editor.G
 
 bool FEmpireGrayboxPlaythrough::RunTest(const FString&)
 {
-    return RunGraybox(*this, false);
-}
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEmpireGrayboxCoop, "EmpireDota.Editor.GrayboxCoop",
-    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
-
-bool FEmpireGrayboxCoop::RunTest(const FString&)
-{
-    return RunGraybox(*this, true);
+    return RunGraybox(*this);
 }
 
 #endif

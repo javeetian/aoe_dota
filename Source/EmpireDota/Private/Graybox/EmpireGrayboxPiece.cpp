@@ -56,7 +56,7 @@ void AEmpireGrayboxPiece::SetPiece(const FEmpirePieceState& State)
 
 void AEmpireGrayboxPiece::ApplyAppearance()
 {
-    if (Presented.Kind == Piece.Kind && Presented.Unit == Piece.Unit &&
+    if (Presented.Kind == Piece.Kind && Presented.Unit == Piece.Unit && Presented.EnemyRole == Piece.EnemyRole &&
         Presented.Resource == Piece.Resource && Presented.bConstructing == Piece.bConstructing &&
         (Presented.ResourceLeft > 0) == (Piece.ResourceLeft > 0))
     {
@@ -113,10 +113,30 @@ void AEmpireGrayboxPiece::ApplyAppearance()
         {
             Scale = FVector(0.93, 0.66, 0.74);
         }
+        else if (Piece.Unit == EEmpireUnitType::Guard)
+        {
+            Shape = Cylinder;
+            Scale = FVector(0.69, 0.69, 1.05);
+            Color = FLinearColor(0.15f, 0.60f, 0.62f);
+        }
         break;
     case EEmpirePieceKind::EnemyUnit:
-        Color = FLinearColor(0.87f, 0.25f, 0.18f);
-        Shape = Sphere;
+        if (Piece.EnemyRole == EEmpireEnemyRole::Cavalry)
+        {
+            Scale = FVector(1.05, 0.66, 0.77);
+            Color = FLinearColor(0.84f, 0.11f, 0.20f);
+        }
+        else if (Piece.EnemyRole == EEmpireEnemyRole::Archer)
+        {
+            Shape = Cylinder;
+            Scale = FVector(0.49, 0.49, 0.91);
+            Color = FLinearColor(0.90f, 0.40f, 0.17f);
+        }
+        else
+        {
+            Shape = Sphere;
+            Color = FLinearColor(0.87f, 0.25f, 0.18f);
+        }
         break;
     default:
         Mesh->SetStaticMesh(nullptr);

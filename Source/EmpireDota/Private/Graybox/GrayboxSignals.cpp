@@ -44,6 +44,15 @@ EEmpireCommandResult AEmpireGrayboxArena::PlaceRallyMarker(const AEmpireGrayboxC
     return Accepted;
 }
 
+void AEmpireGrayboxArena::NotifyRaidApproaching(int32 Lead)
+{
+    if (auto* GameState = GetWorld()->GetGameState<AEmpireGameState>())
+    {
+        GameState->PublishTeamSignalFromAuthority(EEmpireTeamSignalKind::RaidApproaching, 0,
+            EmpireGraybox::ToWorld(EmpireGraybox::RaidApproach), Lead);
+    }
+}
+
 void AEmpireGrayboxArena::NotifyMainBaseHit(const FVector& Location)
 {
     if (auto* GameState = GetWorld()->GetGameState<AEmpireGameState>())

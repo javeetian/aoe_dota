@@ -10,7 +10,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FEmpireMatchChanged);
 UENUM()
 enum class EEmpireTeamSignalKind : uint8
 {
-    Rally, MainBaseUnderAttack
+    Rally, MainBaseUnderAttack, RaidApproaching
 };
 
 USTRUCT()
@@ -46,7 +46,7 @@ public:
     void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
-    // At most one rally per seat and one server-owned base alert. The match clock expires them on all peers.
+    // At most one rally per seat and one of each server-owned alert. The match clock expires them on all peers.
     UPROPERTY(Replicated)
     TArray<FEmpireTeamSignal> TeamSignals;
 
