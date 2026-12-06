@@ -1,0 +1,495 @@
+#include "Graybox/EmpireGrayboxController.h"
+
+#include "Camera/CameraTypes.h"
+#include "Components/InputComponent.h"
+#include "EmpireGameState.h"
+#include "Engine/EngineTypes.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Graybox/EmpireGrayboxArena.h"
+#include "Graybox/EmpireGrayboxGameMode.h"
+#include "Graybox/EmpireGrayboxPiece.h"
+#include "Graybox/GrayboxMap.h"
+
+namespace
+{
+const FKey NumberKeys[]{EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six};
+
+struct FLoadout
+{
+    EEmpireFacility Seat;
+    EEmpireUnitType Troop;
+};
+
+constexpr FLoadout Loadouts[]{
+    {EEmpireFacility::Barracks, EEmpireUnitType::Swordsman},
+    {EEmpireFacility::Barracks, EEmpireUnitType::Spearman},
+    {EEmpireFacility::ArcheryRange, EEmpireUnitType::Archer},
+    {EEmpireFacility::Stable, EEmpireUnitType::Knight},
+    {EEmpireFacility::Workshop, EEmpireUnitType::Ram},
+    {EEmpireFacility::Castle, EEmpireUnitType::Guard},
+};
+
+const TCHAR* Explain(EEmpireCommandResult Result)
+{
+    using enum EEmpireCommandResult;
+    switch (Result)
+    {
+    case WrongPhase: return TEXT("This is not available in the current phase.");
+    case PlayerUnavailable: return TEXT("Your seat is not connected.");
+    case InvalidLoadout: return TEXT("Choose a troop, or train/research only for your locked troop.");
+    case SeatTaken: return TEXT("Another player has that military seat.");
+    case InvalidTarget: return TEXT("Choose a valid, reachable target or a finished facility.");
+    case NotOwned: return TEXT("You can only order your own units.");
+    case Busy: return TEXT("The farmer or facility is already busy.");
+    case InsufficientResources: return TEXT("Not enough resources in the shared stockpile.");
+    case PopulationLimit: return TEXT("Military population limit reached.");
+    case ResearchInProgress: return TEXT("That upgrade is already in progress.");
+    case AlreadyResearched: return TEXT("That upgrade is already complete.");
+    default: return TEXT("Invalid order.");
+    }
+}
+}
+
+AEmpireGrayboxController::AEmpireGrayboxController()
+{
+    bAutoManageActiveCameraTarget = false;
+}
+
+void AEmpireGrayboxController::BeginPlay()
+{
+    Super::BeginPlay();
+    if (IsLocalController())
+    {
+        SetViewTarget(this);
+        bShowMouseCursor = true;
+        FInputModeGameAndUI InputMode;
+        InputMode.SetHideCursorDuringCapture(false);
+        InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+        SetInputMode(InputMode);
+        OnCommandResolved.AddDynamic(this, &AEmpireGrayboxController::OnRuleCommandResolved);
+    }
+}
+
+void AEmpireGrayboxController::SetupInputComponent()
+{
+    Super::SetupInputComponent();
+    InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AEmpireGrayboxController::LeftPressed);
+    InputComponent->BindKey(EKeys::LeftMouseButton, IE_Released, this, &AEmpireGrayboxController::LeftReleased);
+    InputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &AEmpireGrayboxController::RightPressed);
+    InputComponent->BindKey(EKeys::F, IE_Pressed, this, &AEmpireGrayboxController::SelectFarmer);
+    InputComponent->BindKey(EKeys::G, IE_Pressed, this, &AEmpireGrayboxController::SelectArmy);
+    InputComponent->BindKey(EKeys::B, IE_Pressed, this, &AEmpireGrayboxController::ToggleBuild);
+    InputComponent->BindKey(EKeys::T, IE_Pressed, this, &AEmpireGrayboxController::Train);
+    InputComponent->BindKey(EKeys::U, IE_Pressed, this, &AEmpireGrayboxController::Research);
+    InputComponent->BindKey(EKeys::Enter, IE_Pressed, this, &AEmpireGrayboxController::ToggleReady);
+    InputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AEmpireGrayboxController::ZoomIn);
+    InputComponent->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AEmpireGrayboxController::ZoomOut);
+    for (const FKey& Key : NumberKeys)
+    {
+        InputComponent->BindKey(Key, IE_Pressed, this, &AEmpireGrayboxController::NumberPressed);
+    }
+}
+
+void AEmpireGrayboxController::PlayerTick(float DeltaSeconds)
+{
+    Super::PlayerTick(DeltaSeconds);
+    if (!IsLocalController())
+    {
+        return;
+    }
+
+    const FVector Pan(
+        static_cast<int32>(IsInputKeyDown(EKeys::D)) - static_cast<int32>(IsInputKeyDown(EKeys::A)),
+        static_cast<int32>(IsInputKeyDown(EKeys::S)) - static_cast<int32>(IsInputKeyDown(EKeys::W)), 0.0);
+    Focus += Pan.GetSafeNormal() * (CameraDistance * 0.61 * DeltaSeconds);
+    const FVector Edge = EmpireGraybox::ToWorld({EmpireGraybox::HalfWidth, EmpireGraybox::HalfHeight});
+    Focus.X = FMath::Clamp(Focus.X, -Edge.X, Edge.X);
+    Focus.Y = FMath::Clamp(Focus.Y, -Edge.Y, Edge.Y);
+    Selection.RemoveAll([](const auto& Piece) { return !Piece.IsValid(); });
+}
+
+void AEmpireGrayboxController::CalcCamera(float, FMinimalViewInfo& OutResult)
+{
+    OutResult = FMinimalViewInfo{};
+    OutResult.Rotation = FRotator(-61, -90, 0);
+    OutResult.Location = Focus - OutResult.Rotation.Vector() * CameraDistance;
+    OutResult.FOV = 60.0f;
+}
+
+void AEmpireGrayboxController::ZoomIn()
+{
+    CameraDistance = FMath::Max(680.0f, CameraDistance / 1.18f);
+}
+
+void AEmpireGrayboxController::ZoomOut()
+{
+    CameraDistance = FMath::Min(5700.0f, CameraDistance * 1.18f);
+}
+
+const FEmpireMatchSnapshot* AEmpireGrayboxController::GetSnapshot() const
+{
+    const auto* State = GetWorld()->GetGameState<AEmpireGameState>();
+    return State ? &State->Snapshot : nullptr;
+}
+
+const FEmpirePlayerView* AEmpireGrayboxController::GetLocalPlayerView() const
+{
+    const auto* View = GetSnapshot();
+    return View ? View->Players.FindByPredicate([Id = GetMatchPlayerId()](const FEmpirePlayerView& Entry)
+        { return Entry.PlayerId == Id; }) : nullptr;
+}
+
+bool AEmpireGrayboxController::IsInMatch() const
+{
+    const auto* View = GetSnapshot();
+    return View && View->Phase == EEmpireMatchPhase::InProgress;
+}
+
+AEmpireGrayboxPiece* AEmpireGrayboxController::PieceUnderCursor() const
+{
+    FHitResult Hit;
+    return GetHitResultUnderCursorByChannel(UEngineTypes::ConvertToTraceType(ECC_Visibility), false, Hit)
+        ? Cast<AEmpireGrayboxPiece>(Hit.GetActor()) : nullptr;
+}
+
+bool AEmpireGrayboxController::CellUnderCursor(FIntPoint& Cell) const
+{
+    FVector Origin, Direction;
+    if (!DeprojectMousePositionToWorld(Origin, Direction) || Direction.Z >= -0.001)
+    {
+        return false;
+    }
+    const FVector Point = Origin - (Origin.Z / Direction.Z) * Direction;
+    Cell = EmpireGraybox::ToCell(Point);
+    return EmpireGraybox::InBounds(Cell);
+}
+
+bool AEmpireGrayboxController::CanSelect(const AEmpireGrayboxPiece& Piece) const
+{
+    const auto& State = Piece.GetPiece();
+    return State.Kind == EEmpirePieceKind::FriendlyUnit && State.PlayerId == GetMatchPlayerId() && State.Health > 0;
+}
+
+bool AEmpireGrayboxController::IsSelected(const AEmpireGrayboxPiece& Piece) const
+{
+    return Selection.ContainsByPredicate([&Piece](const auto& Weak) { return Weak.Get() == &Piece; });
+}
+
+void AEmpireGrayboxController::Select(AEmpireGrayboxPiece* Piece)
+{
+    Selection.Reset();
+    if (Piece)
+    {
+        Selection.Add(Piece);
+    }
+}
+
+void AEmpireGrayboxController::SelectFarmer()
+{
+    if (!IsInMatch())
+    {
+        return;
+    }
+    const auto* Me = GetLocalPlayerView();
+    for (TActorIterator<AEmpireGrayboxPiece> It(GetWorld()); Me && It; ++It)
+    {
+        if (CanSelect(**It) && It->GetPiece().RuleId == Me->FarmerId)
+        {
+            Select(*It);
+            return;
+        }
+    }
+    Select(nullptr);
+    ShowFeedback(TEXT("No farmer is available."), true);
+}
+
+void AEmpireGrayboxController::SelectArmy()
+{
+    if (!IsInMatch())
+    {
+        return;
+    }
+    Selection.Reset();
+    for (TActorIterator<AEmpireGrayboxPiece> It(GetWorld()); It; ++It)
+    {
+        if (CanSelect(**It) && It->GetPiece().Unit != EEmpireUnitType::Farmer)
+        {
+            Selection.Add(*It);
+        }
+    }
+}
+
+void AEmpireGrayboxController::LeftPressed()
+{
+    if (IsInMatch())
+    {
+        bDragging = GetMousePosition(DragStart.X, DragStart.Y);
+    }
+}
+
+void AEmpireGrayboxController::LeftReleased()
+{
+    if (!bDragging)
+    {
+        return;
+    }
+    bDragging = false;
+    FVector2D End;
+    if (!IsInMatch() || !GetMousePosition(End.X, End.Y))
+    {
+        return;
+    }
+    if (BuildChoice != EEmpireFacility::None)
+    {
+        auto* Plot = PieceUnderCursor();
+        const auto* Me = GetLocalPlayerView();
+        if (Me && Me->FarmerId > 0 && Plot && Plot->GetPiece().Kind == EEmpirePieceKind::Plot)
+        {
+            FEmpireWorldOrder Order;
+            Order.Action = EEmpireWorldAction::Construct;
+            Order.UnitIds.Add(Me->FarmerId);
+            Order.Target = Plot;
+            Order.Facility = BuildChoice;
+            BuildChoice = EEmpireFacility::None;
+            Select(Plot);
+            ServerIssueWorldOrder(Order);
+        }
+        else
+        {
+            ShowFeedback(TEXT("Click an empty plot or press B to cancel."), true);
+        }
+        return;
+    }
+    if ((End - DragStart).SizeSquared() < 64.0)
+    {
+        Select(PieceUnderCursor());
+        return;
+    }
+
+    Selection.Reset();
+    const FBox2D Bounds(FVector2D(FMath::Min(End.X, DragStart.X), FMath::Min(End.Y, DragStart.Y)),
+        FVector2D(FMath::Max(End.X, DragStart.X), FMath::Max(End.Y, DragStart.Y)));
+    for (TActorIterator<AEmpireGrayboxPiece> It(GetWorld()); It && Selection.Num() < EmpireGraybox::MaxSelection; ++It)
+    {
+        FVector2D Screen;
+        if (CanSelect(**It) && ProjectWorldLocationToScreen(It->GetActorLocation(), Screen, true) &&
+            Bounds.IsInsideOrOn(Screen))
+        {
+            Selection.Add(*It);
+        }
+    }
+}
+
+void AEmpireGrayboxController::RightPressed()
+{
+    if (!IsInMatch())
+    {
+        return;
+    }
+    if (BuildChoice != EEmpireFacility::None)
+    {
+        BuildChoice = EEmpireFacility::None;
+        return;
+    }
+
+    FEmpireWorldOrder Order;
+    for (const auto& Weak : Selection)
+    {
+        if (const auto* Piece = Weak.Get(); Piece && CanSelect(*Piece))
+        {
+            Order.UnitIds.Add(Piece->GetPiece().RuleId);
+        }
+    }
+    if (Order.UnitIds.IsEmpty())
+    {
+        ShowFeedback(TEXT("Select your farmer (F) or army (G) first."), true);
+        return;
+    }
+
+    Order.Action = EEmpireWorldAction::Move;
+    if (auto* Target = PieceUnderCursor())
+    {
+        switch (Target->GetPiece().Kind)
+        {
+        case EEmpirePieceKind::Resource: Order.Action = EEmpireWorldAction::Gather; break;
+        case EEmpirePieceKind::FriendlyBase: Order.Action = EEmpireWorldAction::Deliver; break;
+        case EEmpirePieceKind::EnemyBase:
+        case EEmpirePieceKind::EnemyUnit:
+        case EEmpirePieceKind::Outpost: Order.Action = EEmpireWorldAction::Attack; break;
+        default: break;
+        }
+        Order.Target = Target;
+    }
+    if (Order.Action != EEmpireWorldAction::Move || CellUnderCursor(Order.Destination))
+    {
+        ServerIssueWorldOrder(Order);
+    }
+    else
+    {
+        ShowFeedback(TEXT("Choose a destination inside the map."), true);
+    }
+}
+
+void AEmpireGrayboxController::ToggleBuild()
+{
+    if (BuildChoice != EEmpireFacility::None)
+    {
+        BuildChoice = EEmpireFacility::None;
+        return;
+    }
+    if (IsInMatch())
+    {
+        const auto* Me = GetLocalPlayerView();
+        if (Me && Me->FarmerId > 0)
+        {
+            SelectFarmer();
+            BuildChoice = Me->Seat;
+        }
+        else
+        {
+            ShowFeedback(TEXT("Wait for your farmer to return."), true);
+        }
+    }
+}
+
+void AEmpireGrayboxController::NumberPressed(FKey Key)
+{
+    for (int32 Index = 0; Index < UE_ARRAY_COUNT(NumberKeys); ++Index)
+    {
+        if (Key == NumberKeys[Index])
+        {
+            const auto* View = GetSnapshot();
+            if (View && View->Phase == EEmpireMatchPhase::Lobby)
+            {
+                FEmpireCommand Order;
+                Order.Kind = EEmpireCommandKind::ChooseLoadout;
+                Order.Seat = Loadouts[Index].Seat;
+                Order.Troop = Loadouts[Index].Troop;
+                ServerSubmitCommand(Order);
+            }
+            else if (IsInMatch() && BuildChoice != EEmpireFacility::None && Index < 5)
+            {
+                BuildChoice = static_cast<EEmpireFacility>(static_cast<int32>(EEmpireFacility::Barracks) + Index);
+            }
+            return;
+        }
+    }
+}
+
+void AEmpireGrayboxController::ToggleReady()
+{
+    const auto* View = GetSnapshot();
+    const auto* Me = GetLocalPlayerView();
+    if (View && Me && View->Phase == EEmpireMatchPhase::Lobby)
+    {
+        FEmpireCommand Order;
+        Order.Kind = EEmpireCommandKind::SetReady;
+        Order.bReady = !Me->bReady;
+        ServerSubmitCommand(Order);
+    }
+}
+
+void AEmpireGrayboxController::Train()
+{
+    const auto* Piece = Selection.Num() == 1 ? Selection[0].Get() : nullptr;
+    const auto* Me = GetLocalPlayerView();
+    if (!IsInMatch() || !Me)
+    {
+        return;
+    }
+    if (!Piece || Piece->GetPiece().Kind != EEmpirePieceKind::Facility || Piece->GetPiece().Facility != Me->Seat)
+    {
+        ShowFeedback(TEXT("Select your military facility to train."), true);
+        return;
+    }
+    FEmpireCommand Order;
+    Order.Kind = EEmpireCommandKind::Train;
+    Order.Troop = Me->Troop;
+    Order.BuildingId = Piece->GetPiece().RuleId;
+    ServerSubmitCommand(Order);
+}
+
+void AEmpireGrayboxController::Research()
+{
+    const auto* Piece = Selection.Num() == 1 ? Selection[0].Get() : nullptr;
+    const auto* Me = GetLocalPlayerView();
+    if (!IsInMatch() || !Me)
+    {
+        return;
+    }
+    FEmpireCommand Order;
+    Order.Kind = EEmpireCommandKind::Research;
+    if (Piece && Piece->GetPiece().Kind == EEmpirePieceKind::FriendlyBase)
+    {
+        Order.Upgrade = EEmpireTechnology::CarryCapacity;
+    }
+    else if (Piece && Piece->GetPiece().Facility == EEmpireFacility::Barracks && Me->Troop == EEmpireUnitType::Swordsman)
+    {
+        Order.Upgrade = EEmpireTechnology::SwordArmor;
+    }
+    else
+    {
+        ShowFeedback(TEXT("Select the Main Base or your swordsman's Barracks to research."), true);
+        return;
+    }
+    Order.BuildingId = Piece->GetPiece().RuleId;
+    ServerSubmitCommand(Order);
+}
+
+void AEmpireGrayboxController::ServerIssueWorldOrder_Implementation(const FEmpireWorldOrder& Order)
+{
+    auto* Mode = GetWorld()->GetAuthGameMode<AEmpireGrayboxGameMode>();
+    auto* Arena = Mode ? Mode->GetArena() : nullptr;
+    const auto Result = Arena ? Arena->IssueOrder(*this, Order) : EEmpireCommandResult::WrongPhase;
+    ClientWorldOrderResolved(Order.Action, Result);
+}
+
+void AEmpireGrayboxController::ClientWorldOrderResolved_Implementation(
+    EEmpireWorldAction Action, EEmpireCommandResult Result)
+{
+    WorldOrderResolved.Broadcast(Action, Result);
+    if (Result != EEmpireCommandResult::Accepted)
+    {
+        ShowFeedback(Explain(Result), true);
+        return;
+    }
+    switch (Action)
+    {
+    case EEmpireWorldAction::Construct: ShowFeedback(TEXT("Farmer heading to the plot.")); break;
+    case EEmpireWorldAction::Gather: ShowFeedback(TEXT("Gathering: resources count when delivered.")); break;
+    case EEmpireWorldAction::Deliver: ShowFeedback(TEXT("Farmer returning to the Main Base.")); break;
+    case EEmpireWorldAction::Attack: ShowFeedback(TEXT("Attack ordered.")); break;
+    default: ShowFeedback(TEXT("Move ordered.")); break;
+    }
+}
+
+void AEmpireGrayboxController::ClientConstructionResolved_Implementation(EEmpireCommandResult Result)
+{
+    const bool bAccepted = Result == EEmpireCommandResult::Accepted;
+    ShowFeedback(bAccepted ? TEXT("Construction started.") : Explain(Result), !bAccepted);
+}
+
+void AEmpireGrayboxController::OnRuleCommandResolved(EEmpireCommandKind Kind, EEmpireCommandResult Result)
+{
+    if (Result != EEmpireCommandResult::Accepted)
+    {
+        ShowFeedback(Explain(Result), true);
+        return;
+    }
+    switch (Kind)
+    {
+    case EEmpireCommandKind::ChooseLoadout: ShowFeedback(TEXT("Troop selected. Press Enter when ready.")); break;
+    case EEmpireCommandKind::SetReady: Feedback.Reset(); break;
+    case EEmpireCommandKind::Train: ShowFeedback(TEXT("Training started.")); break;
+    case EEmpireCommandKind::Research: ShowFeedback(TEXT("Research started.")); break;
+    default: break;
+    }
+}
+
+void AEmpireGrayboxController::ShowFeedback(FString Message, bool bError)
+{
+    Feedback = MoveTemp(Message);
+    FeedbackUntil = GetWorld()->GetRealTimeSeconds() + 4.0;
+    bFeedbackError = bError;
+}

@@ -1,0 +1,22 @@
+#pragma once
+
+#include "EmpireGameMode.h"
+#include "EmpireGrayboxGameMode.generated.h"
+
+class AEmpireGrayboxArena;
+
+UCLASS()
+class EMPIREDOTA_API AEmpireGrayboxGameMode : public AEmpireGameMode
+{
+    GENERATED_BODY()
+
+public:
+    AEmpireGrayboxGameMode();
+    void InitGame(const FString& MapName, const FString& Options, FString& Error) override;
+    void StartPlay() override;
+
+    AEmpireGrayboxArena* GetArena() const { return Arena; }
+
+private:
+    UPROPERTY() TObjectPtr<AEmpireGrayboxArena> Arena;
+};

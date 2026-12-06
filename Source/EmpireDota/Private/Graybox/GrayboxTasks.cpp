@@ -1,0 +1,282 @@
+#include "Graybox/EmpireGrayboxArena.h"
+
+#include "EmpireGameMode.h"
+#include "Engine/World.h"
+#include "Graybox/EmpireGrayboxController.h"
+#include "Graybox/GrayboxMap.h"
+
+void AEmpireGrayboxArena::StepAgent(AEmpireGrayboxPiece& Piece, FAgent& Agent, float Delta)
+{
+    using namespace EmpireGraybox;
+    Agent.AttackCooldown = FMath::Max(0.0f, Agent.AttackCooldown - Delta);
+    if (Agent.Action == EEmpireWorldAction::None && Piece.GetPiece().Kind == EEmpirePieceKind::EnemyUnit)
+    {
+        if (auto* Victim = NearbyFriendly(ToCell(Piece.GetActorLocation()), 2))
+        {
+            Agent.Action = EEmpireWorldAction::Attack;
+            Agent.Target = Victim;
+            Agent.bHasPath = false;
+        }
+    }
+
+    switch (Agent.Action)
+    {
+    case EEmpireWorldAction::Move:
+        if (Travel(Piece, Agent, Agent.Destination, 0, Delta) != ETravel::Moving)
+        {
+            Agent.Action = EEmpireWorldAction::None;
+        }
+        break;
+    case EEmpireWorldAction::Gather:
+        StepGather(Piece, Agent, Delta);
+        break;
+    case EEmpireWorldAction::Deliver:
+        if (DeliverCargo(Piece, Agent, Delta) != ETravel::Moving)
+        {
+            Agent.Action = EEmpireWorldAction::None;
+        }
+        break;
+    case EEmpireWorldAction::Construct:
+        StepConstruction(Piece, Agent, Delta);
+        break;
+    case EEmpireWorldAction::Attack:
+        StepAttack(Piece, Agent, Delta);
+        break;
+    default:
+        break;
+    }
+}
+
+AEmpireGrayboxArena::ETravel AEmpireGrayboxArena::DeliverCargo(
+    AEmpireGrayboxPiece& Piece, FAgent& Agent, float Delta)
+{
+    auto State = Piece.GetPiece();
+    const auto* Base = MainBase.Get();
+    if (!Base || Base->GetPiece().Health <= 0)
+    {
+        return ETravel::Blocked;
+    }
+    const ETravel Status = Travel(Piece, Agent, EmpireGraybox::Home, 1, Delta);
+    if (Status != ETravel::Arrived || State.CarriedAmount <= 0)
+    {
+        return Status;
+    }
+
+    FEmpireResources Cargo;
+    switch (State.CarriedResource)
+    {
+    case EEmpireResourceKind::Food: Cargo.Food = State.CarriedAmount; break;
+    case EEmpireResourceKind::Wood: Cargo.Wood = State.CarriedAmount; break;
+    case EEmpireResourceKind::Gold: Cargo.Gold = State.CarriedAmount; break;
+    default: return ETravel::Blocked;
+    }
+    auto* Mode = GetWorld()->GetAuthGameMode<AEmpireGameMode>();
+    if (!Mode || !Mode->ReportResourceDelivered(Cargo))
+    {
+        return ETravel::Blocked;
+    }
+    State.CarriedAmount = 0;
+    State.CarriedResource = EEmpireResourceKind::None;
+    Piece.SetPiece(State);
+    Agent.bHasPath = false;
+    return ETravel::Arrived;
+}
+
+void AEmpireGrayboxArena::StepGather(AEmpireGrayboxPiece& Piece, FAgent& Agent, float Delta)
+{
+    auto Worker = Piece.GetPiece();
+    if (Worker.CarriedAmount > 0)
+    {
+        if (DeliverCargo(Piece, Agent, Delta) == ETravel::Blocked)
+        {
+            Agent.Action = EEmpireWorldAction::None;
+        }
+        return;
+    }
+
+    auto* Node = Agent.Target.Get();
+    const auto* View = Snapshot();
+    if (!Node || !View || Node->GetPiece().ResourceLeft <= 0)
+    {
+        Agent.Action = EEmpireWorldAction::None;
+        return;
+    }
+    const ETravel Status = Travel(Piece, Agent, EmpireGraybox::ToCell(Node->GetActorLocation()), 1, Delta);
+    if (Status == ETravel::Blocked)
+    {
+        Agent.Action = EEmpireWorldAction::None;
+    }
+    if (Status != ETravel::Arrived)
+    {
+        return;
+    }
+
+    Agent.WorkTime += Delta;
+    if (Agent.WorkTime >= 1.15f)
+    {
+        auto Resource = Node->GetPiece();
+        Worker.CarriedAmount = FMath::Min(Resource.ResourceLeft, View->FarmerCarryCapacity);
+        Worker.CarriedResource = Resource.Resource;
+        Resource.ResourceLeft -= Worker.CarriedAmount;
+        Node->SetPiece(Resource);
+        Piece.SetPiece(Worker);
+        Agent.WorkTime = 0;
+        Agent.bHasPath = false;
+    }
+}
+
+void AEmpireGrayboxArena::StepConstruction(AEmpireGrayboxPiece& Piece, FAgent& Agent, float Delta)
+{
+    using enum EEmpireCommandResult;
+    auto* Player = Agent.Issuer.Get();
+    auto* Plot = Agent.Target.Get();
+    if (!Player)
+    {
+        Agent.Action = EEmpireWorldAction::None;
+        return;
+    }
+
+    EEmpireCommandResult Result = InvalidTarget;
+    if (Plot && Plot->GetPiece().Kind == EEmpirePieceKind::Plot)
+    {
+        const ETravel Status = Travel(Piece, Agent, EmpireGraybox::ToCell(Plot->GetActorLocation()), 1, Delta);
+        if (Status == ETravel::Moving)
+        {
+            return;
+        }
+        if (Status == ETravel::Arrived)
+        {
+            if (auto* Mode = GetWorld()->GetAuthGameMode<AEmpireGameMode>())
+            {
+                const int32 BuildingId = Mode->BeginValidatedConstruction(Player,
+                    Piece.GetPiece().RuleId, Agent.BuildType, Result);
+                if (BuildingId > 0)
+                {
+                    // This actor already owns the plot; no subsequent spawn can fail after payment.
+                    FEmpirePieceState Building;
+                    Building.Kind = EEmpirePieceKind::Facility;
+                    Building.Facility = Agent.BuildType;
+                    Building.RuleId = BuildingId;
+                    Building.Health = Building.MaxHealth = Agent.BuildType == EEmpireFacility::Castle ? 230 : 140;
+                    Building.bConstructing = true;
+                    Plot->SetPiece(Building);
+                }
+            }
+        }
+    }
+    Agent.Action = EEmpireWorldAction::None;
+    Player->ClientConstructionResolved(Result);
+}
+
+void AEmpireGrayboxArena::StepAttack(AEmpireGrayboxPiece& Piece, FAgent& Agent, float Delta)
+{
+    using namespace EmpireGraybox;
+    auto* Target = Agent.Target.Get();
+    if (!Target || Target->IsActorBeingDestroyed() || Target->GetPiece().Health <= 0)
+    {
+        Agent.Action = EEmpireWorldAction::None;
+        return;
+    }
+
+    const auto Style = UnitStyle(Piece.GetPiece().Unit);
+    const ETravel Status = Travel(Piece, Agent, ToCell(Target->GetActorLocation()), Style.Reach, Delta);
+    if (Status == ETravel::Blocked)
+    {
+        Agent.Action = EEmpireWorldAction::None;
+    }
+    if (Status == ETravel::Arrived && Agent.AttackCooldown <= 0.0f)
+    {
+        const auto Kind = Target->GetPiece().Kind;
+        const bool bBuilding = Kind != EEmpirePieceKind::EnemyUnit && Kind != EEmpirePieceKind::FriendlyUnit;
+        Damage(*Target, bBuilding ? Style.BuildingDamage : Style.Damage);
+        Agent.AttackCooldown = Style.AttackInterval;
+    }
+}
+
+AEmpireGrayboxPiece* AEmpireGrayboxArena::NearbyFriendly(FIntPoint From, int32 Reach) const
+{
+    AEmpireGrayboxPiece* Best = nullptr;
+    int32 BestDistance = Reach + 1;
+    for (const auto& Entry : FriendlyUnits)
+    {
+        auto* Piece = Entry.Value.Get();
+        if (Piece && Piece->GetPiece().Health > 0)
+        {
+            const FIntPoint Cell = EmpireGraybox::ToCell(Piece->GetActorLocation());
+            const int32 Distance = EmpireGraybox::Distance(From, Cell);
+            if ((Distance < BestDistance || (Distance == BestDistance && Best &&
+                Piece->GetPiece().RuleId < Best->GetPiece().RuleId)) && HasLine(From, Cell))
+            {
+                Best = Piece;
+                BestDistance = Distance;
+            }
+        }
+    }
+    return Best;
+}
+
+void AEmpireGrayboxArena::StepOutpost(float Delta)
+{
+    const auto* Tower = Sentry.Get();
+    if (Tower && Tower->GetPiece().Health > 0)
+    {
+        OutpostCooldown = FMath::Max(0.0f, OutpostCooldown - Delta);
+        if (OutpostCooldown <= 0.0f)
+        {
+            if (auto* Target = NearbyFriendly(EmpireGraybox::Outpost, 3))
+            {
+                Damage(*Target, 7);
+                OutpostCooldown = 1.15f;
+            }
+        }
+    }
+}
+
+void AEmpireGrayboxArena::Damage(AEmpireGrayboxPiece& Target, int32 Amount)
+{
+    auto State = Target.GetPiece();
+    auto* Mode = GetWorld()->GetAuthGameMode<AEmpireGameMode>();
+    const auto* View = Snapshot();
+    if (State.Health <= 0 || Amount <= 0 || !Mode || !View || View->Phase != EEmpireMatchPhase::InProgress)
+    {
+        return;
+    }
+    if (State.Kind == EEmpirePieceKind::FriendlyUnit)
+    {
+        if (const auto* Unit = View->Units.FindByPredicate([Id = State.RuleId](const FEmpireUnitView& U)
+            { return U.UnitId == Id; }))
+        {
+            Amount = FMath::Max(1, Amount - Unit->ArmorBonus);
+        }
+    }
+    State.Health = FMath::Max(0, State.Health - Amount);
+    Target.SetPiece(State);
+    if (State.Health > 0)
+    {
+        return;
+    }
+
+    switch (State.Kind)
+    {
+    case EEmpirePieceKind::EnemyBase:
+        Mode->ReportEnemyBaseDestroyed();
+        break;
+    case EEmpirePieceKind::FriendlyBase:
+    case EEmpirePieceKind::Facility:
+        Mode->ReportFriendlyBuildingDestroyed(State.RuleId);
+        break;
+    case EEmpirePieceKind::FriendlyUnit:
+        Mode->ReportUnitDied(State.RuleId);
+        Target.Destroy();
+        break;
+    case EEmpirePieceKind::Outpost:
+        BlockedCells.Remove(EmpireGraybox::Outpost);
+        Target.Destroy();
+        break;
+    case EEmpirePieceKind::EnemyUnit:
+        Target.Destroy();
+        break;
+    default:
+        break;
+    }
+}

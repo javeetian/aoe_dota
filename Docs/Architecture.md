@@ -1,57 +1,29 @@
 # 帝国dota：软件架构
 
-## 当前状态
+这是 UE 5.8 的可玩 3D 灰盒。独立运行是一席位试玩；联机由房主运行权威服务器，常规房间等五个不同军事席位就绪才开局。两种模式使用同一套规则、地图和指令。见[启动、操作和开发工作流程](Workflow.md)。
 
-这是 UE5 工程和可独立运行的对局规则原型，不是已有地图的可玩版本。规则核心已覆盖房间选位、起步额度、建造和训练计时、两类科技、农民重生、断线时保留单位归属及胜负结算。UE 工程已有命令、状态复制和世界事件入口；灰盒地图、世界 Actor、真实采集与寻路、战斗、AI、HUD、镜头和重连认领尚未接入。
+## 代码边界与状态归属
 
-## 代码边界
+- **纯规则** — [MatchRules](../Source/EmpireDota/Public/Rules/MatchRules.h) 持有房间、角色、库存、起步预留、逻辑实体、人口和科技。它不依赖 Unreal，一局一个实例。由权威端串行推进；扣费和登记是同一次调用，拒绝的订单不扣款。逻辑实体 ID 在一局内不复用。兵种与生产建筑、科技归属、价格和耗时集中在 [RulesCatalog.h](../Source/EmpireDota/Private/Rules/RulesCatalog.h)。
+- **UE 对局层** — [EmpireGameMode](../Source/EmpireDota/Private/EmpireGameMode.cpp) 分配玩家 ID、适配规则返回值、以每秒一个规则步推进施工、训练、研究和重生。[EmpireGameState](../Source/EmpireDota/Public/EmpireGameState.h) 复制房间、库存、队列及军队归属的只读快照；`OnMatchChanged` 通知读取方。不在快照里复制单位坐标。
+- **UE 世界层** — [GrayboxGameMode](../Source/EmpireDota/Private/Graybox/EmpireGrayboxGameMode.cpp) 创建 [Arena](../Source/EmpireDota/Private/Graybox/EmpireGrayboxArena.cpp)。Arena 是唯一推进单位任务的权威对象，持有地块状态、寻路、采集、伤害和 AI。每个 [Piece](../Source/EmpireDota/Public/Graybox/EmpireGrayboxPiece.h) 复制位置和世界状态，如血量、载货量和剩余资源。Arena 用快照上的逻辑 ID 生成或清退己方单位，训练产物按 `SpawnBuildingId` 从实际生产建筑旁出现。
+- **本地表现与交互** — [GrayboxController](../Source/EmpireDota/Private/Graybox/EmpireGrayboxController.cpp) 把键鼠操作转换为指令，维护选择框和俯视镜头。[GrayboxHUD](../Source/EmpireDota/Private/Graybox/EmpireGrayboxHUD.cpp) 读取快照和场上标记，显示库存、进度及指令结果。两者不决定出兵、资源到账或胜负。
 
-- **规则核心** — [MatchRules.h](../Source/EmpireDota/Public/Rules/MatchRules.h) 与 [MatchRules.cpp](../Source/EmpireDota/Private/Rules/MatchRules.cpp)。纯 C++20，不依赖 Unreal；每局一个实例，由权威端串行调用。它持有角色、库存、逻辑实体、人口和研究状态。成功校验后在同一次调用中完成扣费与登记，拒绝的订单不扣款。实体 ID 在一局内不复用。
-- **配置** — [RulesCatalog.h](../Source/EmpireDota/Private/Rules/RulesCatalog.h)。集中维护兵种和建筑对应关系、价格和耗时。训练与军事研究使用同一份对应关系；经济科技、军事科技分别按队伍和玩家记录。当前两项科技可由世界层读取携带量或护甲加成。
-- **命令入口** — `AEmpirePlayerController::ServerSubmitCommand` 接收选席、准备、训练和研究意图。客户端不传玩家归属或价格，`AEmpireGameMode` 按所属控制器取服务端分配的玩家 ID。准备齐全自动开局；逻辑时钟每秒推进一次建造、生产、研究和重生，不负责逐帧移动。
-- **状态出口** — `AEmpireGameState::Snapshot` 复制友方对局摘要：席位、余额和预留、建筑队列、科技效果、单位 ID 及归属。`OnMatchChanged` 通知读取方，命令结果单独回发给发起者。这个摘要不承载单位坐标；接入世界后由服务端 Actor 复制位置等高频状态。
-- **世界层（下一步）** — 处理地图摆放、采集、寻路、战斗和 AI。移动、攻击和护卫指令接入时，权威世界先调用 `CanCommandUnit` 校验发令者，再校验地形和目标。镜头、选择、建造预览和 HUD 留在客户端。
+## 一条指令如何生效
 
-## 如何接第一张图
+1. 客户端仅通过所属控制器发意图：`ServerSubmitCommand` 处理选席、准备、训练、研究；`ServerIssueWorldOrder` 处理移动、采集、交货、建造和攻击。不接受客户端指定的操作者身份、费用、伤害或胜负。
+2. 世界校验开局阶段、每个单位归属、单位类型、目标 Actor 是否来自当前地图以及目的地是否合法。移动、工作和攻击在 `GrayboxPath.cpp` 使用同一套网格寻路；攻击必须先到射程且有通路，再按冷却结算。
+3. [GrayboxTasks.cpp](../Source/EmpireDota/Private/Graybox/GrayboxTasks.cpp) 中，农民到采集点取有限货物，走回己方主基地才提交入库。改派期间货留在农民身上，重新采集前会先交旧货。农民抵达空地块后才再次验证、扣款和开工；地块 Actor 就地变成施工建筑。两个农民争同一地块时，先成功开工者占用地块，后到者不扣款。
+4. 敌我主基地由服务端按实测扣血判定，零血后才提交胜负。打掉前哨或失去城堡不结束对局。终局停止规则推进和场上作战。断线保留归属和已受理的采集、战斗、队列；走向地块但未受理的施工，到场时仍会检查玩家连接。暂不支持认领原席位。
 
-1. 在 UE 中新建灰盒关卡，放置双方主基地锚点、资源点和一条正面路线加侧路。服务端按逻辑 ID 绑定己方主基地、农民与训练完成的单位；同一 ID 只接一个 Actor。逻辑实体消失时清理对应 Actor。
-2. 采集和步行由世界层处理。农民真实运回资源时，服务端调用 `ReportResourceDelivered`；客户端没有直接加库存的命令。
-3. 建造从客户端提交位置意图开始。服务端确认地块、通行、农民到位，并预留地块和施工 Actor 后，才调用 `BeginValidatedConstruction` 扣费和开始计时。拒绝时释放预留；接受时用返回的建筑 ID 绑定世界对象。不能把该方法暴露成跳过地图校验的客户端 RPC。
-4. 服务端确认单位或建筑被摧毁后调用对应的 `Report*` 方法。敌方主基地确实被摧毁才发胜利事件。蓝图可以迭代地图、镜头和演出，所有玩法结算仍由服务端完成。
-5. 跑通单机采集到拆基地，再试两人共享经济，最后按[首版玩法](GameDesign.md)先进行五人俯视试玩，再接完整的双视角。
+## 地图与后续接入
 
-UE 原型先用监听服务器。单机、两人联机调试可在 `AEmpireGameMode` 的测试蓝图子类把 `RequiredPlayers` 改为 1 或 2，常规局默认 5。断线保留部队归属和已受理的生产、研究。接入世界层后，断线还应清除手动移动输入，保留未中断的采集、防守任务；后续接入会话身份后实现原席位重连。
+[DefaultEngine.ini](../Config/DefaultEngine.ini) 将空白 `/Engine/Maps/Entry` 作为入口，运行时由 [GrayboxMap.h](../Source/EmpireDota/Private/Graybox/GrayboxMap.h) 生成 27×17 格地形、资源、地块、中央前哨和双方主基地。地形装饰由各端用同一配方生成；资源、建筑和单位由服务端生成并复制。当前使用四邻域寻路、固定地块和简化的单位重叠处理。资产美化可先替换外观；若改通行面积或地图规则，需同步更改服务器判定和联机测试。
 
-## 开发验证
+房主可用 URL 参数 `?EmpirePlayers=2` 启动两人开发局；常规五人局不需要这个参数。原型只有直连，无大厅匹配或独立服务器发布流程。待五人俯视实测后再接第一人称：镜头留在本地，单兵操控仍走同一套服务端归属、射程和冷却规则。
 
-不安装 Unreal 也能验证上述规则。用支持 C++20 的编译器和 CMake 3.20+，在仓库根目录执行：
+## 验证边界
 
-```powershell
-cmake -S . -B .build/rules
-cmake --build .build/rules --config Debug
-ctest --test-dir .build/rules -C Debug --output-on-failure
-```
-
-### UE 5.8 编辑器
-
-已在 UE 5.8.4 编译通过 Win64 Development 的游戏与编辑器目标，并通过本机双人 PIE 测试。
-
-Windows 下编译编辑器目标需要兼容的 MSVC 工具链、Windows SDK 和 **.NET Framework SDK**。如果 UBT 提示 `Could not find NetFxSDK install dir`，在 Visual Studio Installer 的「单个组件」里安装 **.NET Framework 4.8 SDK**；UE 自带的 .NET SDK 不提供它。
-
-将 `$UE` 替换为本机 UE 5.8 安装目录，在项目根目录执行：
-
-```powershell
-$UE = 'C:\path\to\UE_5.8'
-& "$UE\Engine\Build\BatchFiles\Build.bat" EmpireDotaEditor Win64 Development "-Project=$PWD\EmpireDota.uproject" -WaitMutex -NoHotReloadFromIDE
-```
-
-编译成功后可打开 [EmpireDota.uproject](../EmpireDota.uproject)，也可以在项目根目录运行同一个双人冒烟测试：
-
-```powershell
-& "$UE\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\EmpireDota.uproject" /Engine/Maps/Entry `
-    -Unattended -NullRHI -NoSound -NoSplash -stdout `
-    '-ExecCmds=Automation RunTests EmpireDota.Editor.TwoPlayerSmoke' `
-    '-TestExit=Automation Test Queue Empty' "-ReportExportPath=$PWD\.build\ue-smoke"
-```
-
-`EmpireDotaEditorTests` 仅编入编辑器。测试用引擎自带的空白关卡启动监听服务器与一个通过本机网络连接的客户端，检查席位冲突、准备开局、单位归属、跨兵种造兵被拒、正常出兵、经济科技同步和胜利同步。建造到位、资源交付与敌方主基地被摧毁由测试触发，尚不验证真实采集、战斗或地图。报告见 `.build/ue-smoke/index.json`。
+- `Tests/` 直接运行纯规则：选席、五人起步、共用库存扣款、科技范围、训练人口、重生与归属、胜负。
+- `EmpireDotaEditorTests` 仅编入编辑器。`GrayboxPlaythrough` 单机跑真实游戏；`GrayboxCoop` 启动五席位监听服务器联机局，由一个真实本机客户端跑同一流程，并验证五农民、跨玩家单位命令被拒、世界状态与胜负复制。`TwoPlayerSmoke` 保留双人规则适配冒烟测试，以可控的世界事件覆盖开局权限、出兵和经济科技同步。
+- 无渲染自动化用来验证逻辑与网络；键鼠、镜头和 HUD 仍按[图形试玩流程](Workflow.md)检查。编译游戏目标不等于烘焙或打包发布。

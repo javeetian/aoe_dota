@@ -65,6 +65,7 @@ struct UnitState
 {
     PlayerId Owner;
     UnitType Type;
+    EntityId SpawnBuilding;
 };
 
 struct TrainingJob
@@ -136,7 +137,7 @@ private:
     void StartIfReady();
     Decision CheckActivePlayer(PlayerId player) const;
     bool Spend(const Resources& cost);
-    EntityId SpawnUnit(PlayerId player, UnitType type);
+    EntityId SpawnUnit(PlayerId player, UnitType type, EntityId spawnBuilding = 0);
 
     Phase CurrentPhase = Phase::Lobby;
     std::int32_t RequiredPlayers;

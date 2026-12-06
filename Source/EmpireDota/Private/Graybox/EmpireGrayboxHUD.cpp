@@ -1,0 +1,257 @@
+#include "Graybox/EmpireGrayboxHUD.h"
+
+#include "Engine/Canvas.h"
+#include "EngineUtils.h"
+#include "Graybox/EmpireGrayboxController.h"
+#include "Graybox/EmpireGrayboxPiece.h"
+#include "Graybox/GrayboxMap.h"
+
+namespace
+{
+const FLinearColor Panel(0.018f, 0.035f, 0.052f, 0.94f);
+const FLinearColor Muted(0.65f, 0.77f, 0.84f);
+const FLinearColor Accent(1.0f, 0.79f, 0.36f);
+const FLinearColor Good(0.37f, 0.94f, 0.81f);
+const FLinearColor Danger(1.0f, 0.49f, 0.36f);
+
+FString PieceName(const FEmpirePieceState& State)
+{
+    using namespace EmpireGraybox;
+    switch (State.Kind)
+    {
+    case EEmpirePieceKind::FriendlyBase: return TEXT("Main Base");
+    case EEmpirePieceKind::EnemyBase: return TEXT("Enemy Main Base");
+    case EEmpirePieceKind::Outpost: return TEXT("Enemy Outpost");
+    case EEmpirePieceKind::EnemyUnit: return TEXT("Militia");
+    case EEmpirePieceKind::Plot: return TEXT("Building plot");
+    case EEmpirePieceKind::Facility: return FacilityName(State.Facility);
+    case EEmpirePieceKind::Resource: return ResourceName(State.Resource);
+    case EEmpirePieceKind::FriendlyUnit:
+        return FString::Printf(TEXT("P%d %s"), State.PlayerId, UnitName(State.Unit));
+    default: return {};
+    }
+}
+
+FString Stock(const FEmpireResources& Resources)
+{
+    return FString::Printf(TEXT("Food %d   Wood %d   Gold %d"), Resources.Food, Resources.Wood, Resources.Gold);
+}
+}
+
+void AEmpireGrayboxHUD::DrawCentered(const FString& Text, float LineY, FLinearColor Color, float Scale)
+{
+    float Width, Height;
+    GetTextSize(Text, Width, Height, nullptr, Scale);
+    DrawText(Text, Color, (Canvas->ClipX - Width) * 0.5f, LineY, nullptr, Scale);
+}
+
+void AEmpireGrayboxHUD::DrawHUD()
+{
+    Super::DrawHUD();
+    const auto* Player = Cast<AEmpireGrayboxController>(PlayerOwner);
+    const auto* View = Player ? Player->GetSnapshot() : nullptr;
+    if (!Canvas)
+    {
+        return;
+    }
+    if (!View)
+    {
+        DrawCentered(TEXT("Connecting to Empire Dota..."), Canvas->ClipY * 0.5f, FLinearColor::White);
+        return;
+    }
+
+    switch (View->Phase)
+    {
+    case EEmpireMatchPhase::Lobby:
+        DrawLobby(*Player, *View);
+        break;
+    case EEmpireMatchPhase::InProgress:
+        DrawMatch(*Player, *View);
+        break;
+    default:
+    {
+        DrawMatch(*Player, *View);
+        const bool bVictory = View->Phase == EEmpireMatchPhase::Victory;
+        const float Top = Canvas->ClipY * 0.5f - 76.0f;
+        DrawRect(Panel, 0, Top, Canvas->ClipX, 152.0f);
+        DrawCentered(bVictory ? TEXT("VICTORY") : TEXT("DEFEAT"), Top + 28, bVictory ? Good : Danger, 2.2f);
+        DrawCentered(bVictory ? TEXT("The enemy Main Base was destroyed.") : TEXT("Your Main Base fell."),
+            Top + 81, FLinearColor::White, 1.15f);
+        DrawCentered(TEXT("Close and launch again to start a new match."), Top + 112, Muted);
+        break;
+    }
+    }
+    if (!Player->Feedback.IsEmpty() && Player->FeedbackUntil > GetWorld()->GetRealTimeSeconds())
+    {
+        const float LineY = View->Phase == EEmpireMatchPhase::Lobby ? Canvas->ClipY * 0.5f + 150 : Canvas->ClipY - 112;
+        DrawRect(Panel, 0, LineY - 5, Canvas->ClipX, 29);
+        DrawCentered(Player->Feedback, LineY, Player->bFeedbackError ? Danger : Good, 1.1f);
+    }
+}
+
+void AEmpireGrayboxHUD::DrawLobby(const AEmpireGrayboxController& Player, const FEmpireMatchSnapshot& View)
+{
+    using namespace EmpireGraybox;
+    const float Width = FMath::Min(660.0f, Canvas->ClipX - 40.0f);
+    const float Top = FMath::Max(10.0f, Canvas->ClipY * 0.5f - 145.0f);
+    DrawRect(FLinearColor(0, 0, 0, 0.43f), 0, 0, Canvas->ClipX, Canvas->ClipY);
+    DrawRect(Panel, (Canvas->ClipX - Width) * 0.5f, Top, Width, 284);
+    DrawRect(Accent, (Canvas->ClipX - Width) * 0.5f, Top, Width, 3.0f);
+    DrawCentered(TEXT("EMPIRE DOTA"), Top + 19, FLinearColor::White, 2.2f);
+    DrawCentered(View.RequiredPlayers == 1 ? TEXT("SOLO GRAYBOX") : TEXT("CO-OP GRAYBOX"), Top + 61, Accent, 1.05f);
+    DrawCentered(TEXT("1 Swordsman / 2 Spearman (one Barracks seat)    3 Archer"), Top + 95, Muted, 1.1f);
+    DrawCentered(TEXT("4 Knight    5 Ram    6 Guard"), Top + 117, Muted, 1.1f);
+    DrawCentered(TEXT("Press a number to choose. Enter toggles ready."), Top + 148, FLinearColor::White, 1.1f);
+
+    int32 ReadyCount = 0;
+    FString Team;
+    for (const auto& Seat : View.Players)
+    {
+        ReadyCount += Seat.bReady ? 1 : 0;
+        Team += FString::Printf(TEXT("P%d: %s%s  "), Seat.PlayerId,
+            Seat.Troop == EEmpireUnitType::None ? TEXT("-") : UnitName(Seat.Troop), Seat.bReady ? TEXT("*") : TEXT(""));
+    }
+    DrawCentered(FString::Printf(TEXT("Players %d/%d  |  Ready %d/%d"), View.Players.Num(), View.RequiredPlayers,
+        ReadyCount, View.RequiredPlayers), Top + 179, Accent, 1.15f);
+    DrawCentered(Team, Top + 206, Muted);
+    if (const auto* Me = Player.GetLocalPlayerView())
+    {
+        DrawCentered(FString::Printf(TEXT("You: P%d  /  %s  /  %s"), Me->PlayerId,
+            Me->Troop == EEmpireUnitType::None ? TEXT("No troop selected") : UnitName(Me->Troop),
+            Me->bReady ? TEXT("Ready") : TEXT("Not ready")), Top + 235, Good, 1.05f);
+    }
+}
+
+void AEmpireGrayboxHUD::DrawMatch(const AEmpireGrayboxController& Player, const FEmpireMatchSnapshot& View)
+{
+    using namespace EmpireGraybox;
+    DrawPieces(Player);
+    DrawRect(Panel, 0, 0, Canvas->ClipX, 62);
+    DrawText(FString::Printf(TEXT("Shared stockpile: %s"), *Stock(View.Available)),
+        FLinearColor::White, 16, 9, nullptr, 1.28f);
+    DrawText(FString::Printf(TEXT("Starter reserve: %s   |   Carry %d"), *Stock(View.StarterReserve),
+        View.FarmerCarryCapacity), Muted, 16, 36);
+    if (const auto* Me = Player.GetLocalPlayerView())
+    {
+        const FString Status = FString::Printf(TEXT("P%d  %s  |  Army %d/12  |  %02d:%02d"), Me->PlayerId,
+            UnitName(Me->Troop), Me->PopulationUsed, View.ElapsedSeconds / 60, View.ElapsedSeconds % 60);
+        float Width, Height;
+        GetTextSize(Status, Width, Height, nullptr, 1.15f);
+        DrawText(Status, Good, Canvas->ClipX - Width - 16, 12, nullptr, 1.15f);
+        DrawText(Me->FarmerRespawnSeconds > 0 ? FString::Printf(TEXT("Farmer returns in %ds"), Me->FarmerRespawnSeconds)
+            : FString(TEXT("Objective: destroy the enemy Main Base to the east")), Accent, Canvas->ClipX * 0.5f, 36);
+    }
+
+    const float Bottom = Canvas->ClipY - 76;
+    DrawRect(Panel, 0, Bottom, Canvas->ClipX, 76);
+    if (Player.BuildChoice != EEmpireFacility::None)
+    {
+        DrawText(FString::Printf(TEXT("BUILD: %s  |  Click an empty plot  |  B or right-click cancels"),
+            FacilityName(Player.BuildChoice)), Accent, 16, Bottom + 7, nullptr, 1.16f);
+        DrawText(TEXT("1 Barracks   2 Archery Range   3 Stable   4 Workshop   5 Castle"), Muted, 16, Bottom + 30);
+    }
+    else
+    {
+        FString Detail = TEXT("No selection");
+        if (const auto* Selected = Player.Selection.Num() == 1 ? Player.Selection[0].Get() : nullptr)
+        {
+            const auto& State = Selected->GetPiece();
+            Detail = PieceName(State);
+            if (State.MaxHealth > 0)
+            {
+                Detail += FString::Printf(TEXT("   HP %d/%d"), State.Health, State.MaxHealth);
+            }
+            if (State.CarriedAmount > 0)
+            {
+                Detail += FString::Printf(TEXT("   Carrying %d %s"), State.CarriedAmount, ResourceName(State.CarriedResource));
+            }
+            if (State.Kind == EEmpirePieceKind::Resource)
+            {
+                Detail += FString::Printf(TEXT("   Remaining %d"), State.ResourceLeft);
+            }
+            if (const auto* Building = View.Buildings.FindByPredicate([Id = State.RuleId](const FEmpireBuildingView& Entry)
+                { return Entry.BuildingId == Id; }))
+            {
+                if (Building->TrainingSeconds > 0)
+                {
+                    Detail += FString::Printf(TEXT("   Training %s: %ds"), UnitName(Building->TrainingTroop),
+                        Building->TrainingSeconds);
+                }
+                if (Building->ResearchSeconds > 0)
+                {
+                    Detail += FString::Printf(TEXT("   Research: %ds"), Building->ResearchSeconds);
+                }
+            }
+        }
+        else if (Player.Selection.Num() > 1)
+        {
+            Detail = FString::Printf(TEXT("%d units selected"), Player.Selection.Num());
+        }
+        DrawText(Detail, Good, 16, Bottom + 6, nullptr, 1.16f);
+        DrawText(TEXT("F farmer   G army   B build   T train at selected facility   U research at selected building"),
+            Muted, 16, Bottom + 29);
+    }
+    DrawText(TEXT("WASD pan   Wheel zoom   Left-click / drag select   Right-click move, gather, deliver or attack"),
+        Muted, 16, Bottom + 50);
+
+    FVector2D End;
+    if (Player.bDragging && Player.BuildChoice == EEmpireFacility::None && Player.GetMousePosition(End.X, End.Y))
+    {
+        const FVector2D Start = Player.DragStart;
+        DrawLine(Start.X, Start.Y, End.X, Start.Y, Good, 1.0f);
+        DrawLine(End.X, Start.Y, End.X, End.Y, Good, 1.0f);
+        DrawLine(End.X, End.Y, Start.X, End.Y, Good, 1.0f);
+        DrawLine(Start.X, End.Y, Start.X, Start.Y, Good, 1.0f);
+    }
+}
+
+void AEmpireGrayboxHUD::DrawPieces(const AEmpireGrayboxController& Player)
+{
+    const auto* View = Player.GetSnapshot();
+    for (TActorIterator<AEmpireGrayboxPiece> It(GetWorld()); It; ++It)
+    {
+        const auto& State = It->GetPiece();
+        const bool bSelected = Player.IsSelected(**It);
+        const bool bOwn = Player.CanSelect(**It);
+        const bool bPlot = State.Kind == EEmpirePieceKind::Plot;
+        if (State.Kind == EEmpirePieceKind::None || (bPlot && !bSelected && Player.BuildChoice == EEmpireFacility::None))
+        {
+            continue;
+        }
+        FVector2D Screen;
+        if (!Player.ProjectWorldLocationToScreen(It->GetLabelLocation(), Screen, true) ||
+            Screen.X < 0 || Screen.X > Canvas->ClipX || Screen.Y < 56 || Screen.Y > Canvas->ClipY - 78)
+        {
+            continue;
+        }
+        const bool bEnemy = State.Kind == EEmpirePieceKind::EnemyBase || State.Kind == EEmpirePieceKind::EnemyUnit ||
+            State.Kind == EEmpirePieceKind::Outpost;
+        const FLinearColor Color = bSelected || bPlot ? Accent : bEnemy ? Danger : bOwn ? Good : FLinearColor::White;
+        if (State.MaxHealth > 0)
+        {
+            const float Fraction = static_cast<float>(State.Health) / State.MaxHealth;
+            DrawRect(Panel, Screen.X - 21, Screen.Y - 6, 42, 4);
+            DrawRect(Color, Screen.X - 21, Screen.Y - 6, 42 * Fraction, 4);
+        }
+        if (State.Kind != EEmpirePieceKind::FriendlyUnit || bSelected || State.Unit == EEmpireUnitType::Farmer)
+        {
+            FString Label = PieceName(State);
+            if (State.bConstructing && View)
+            {
+                if (const auto* Building = View->Buildings.FindByPredicate([Id = State.RuleId](const FEmpireBuildingView& B)
+                    { return B.BuildingId == Id; }))
+                {
+                    Label += FString::Printf(TEXT(" (%ds)"), Building->ConstructionSeconds);
+                }
+            }
+            else if (State.Kind == EEmpirePieceKind::Resource && State.ResourceLeft <= 0)
+            {
+                Label += TEXT(" (depleted)");
+            }
+            float Width, Height;
+            GetTextSize(Label, Width, Height);
+            DrawRect(Panel, Screen.X - Width * 0.5f - 4, Screen.Y, Width + 8, Height + 1);
+            DrawText(Label, Color, Screen.X - Width * 0.5f, Screen.Y);
+        }
+    }
+}

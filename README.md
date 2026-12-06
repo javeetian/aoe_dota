@@ -9,13 +9,24 @@
 首局让五个席位都在第一次 AI 骚扰前出兵，再配合拆前哨、争资源和推主基地。开局共享库存为各席位保留首建与首兵的成本，之后由全队决定钱先用来补兵还是研究。先验证五人俯视协作，再接入滚轮拉近后的第一人称单兵操控。
 
 - [玩法设计与试玩验收](Docs/GameDesign.md)
-- [软件架构与开发接入](Docs/Architecture.md)
+- [软件架构与服务器边界](Docs/Architecture.md)
+- [启动、试玩和开发工作流程](Docs/Workflow.md)
 
-## 当前进度
+## 启动试玩
 
-已建立 [UE 5.8 C++ 工程](EmpireDota.uproject)，通过 Win64 游戏与编辑器编译，以及本机双人联机测试。C++ 规则原型可独立测试，已实现选位、开局预留、建造和生产计时、军事与经济科技、农民重生、权限和胜负规则。还没有可玩的 3D 地图：世界单位、采集寻路、战斗、AI 和镜头是下一阶段。
+在仓库根目录执行（需要 UE 5.8）：
 
-不安装 Unreal 也能验证规则。在项目目录用 C++20 工具链和 CMake 运行：
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Prototype.ps1 Play
+```
+
+进入房间按 `1` 选剑士、按 `Enter` 开始。单人可完整试玩：农民采集运回主基地，在地块上造兵营，训练剑士，拆前哨并摧毁敌方主基地。`Host` 默认开五人房，`Host -Players 2` 开两人开发房，队友用 `Join -Address <房主IP>` 加入。详细按键和联机示例见[工作流程](Docs/Workflow.md)。
+
+这是 UE 开发版的 3D 俯视灰盒，尚未做第一人称、五人平衡试玩和独立发布包。
+
+## 开发验证
+
+启动脚本的 `Test` 动作编译编辑器并运行单机和联机回归。纯规则也可以不用 Unreal 独立验证：
 
 ```powershell
 cmake -S . -B .build/rules

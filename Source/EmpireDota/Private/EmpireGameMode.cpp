@@ -292,6 +292,7 @@ void AEmpireGameMode::PublishSnapshot()
         View.OwnerId = Unit.Owner;
         View.Type = static_cast<EEmpireUnitType>(Unit.Type);
         View.ArmorBonus = Rules.UnitArmorBonus(Id);
+        View.SpawnBuildingId = Unit.SpawnBuilding;
     }
 
     State->PublishFromAuthority(MoveTemp(Snapshot));

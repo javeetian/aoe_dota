@@ -1,0 +1,66 @@
+# 帝国dota：启动、试玩和开发工作流程
+
+## 开一局
+
+在仓库根目录用 Windows PowerShell 执行：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Prototype.ps1 Play
+```
+
+使用已安装的 UE 5.8，启动 1280×800 的独立游戏窗口。首次没有编辑器模块时，脚本会先编译。UE 安装在自定义路径时，用 `-EngineRoot 'D:\Epic Games\UE_5.8'`，也可设 `UE_ROOT`。也可以直接打开 `EmpireDota.uproject`，点击编辑器三角形 **Play**；编辑状态中的 `Entry` 是空图，场景在运行时生成。
+
+### 单人走通一局
+
+1. 在房间按 `1` 选择剑士，按 `Enter` 开始。
+2. 按 `F` 选中农民，右键点击 `Wood`。农民走到资源点后把木材搬回 `Main Base`；看顶部木材增加，再下达建造指令。
+3. 按 `B`，左键点击灰色地块。当前席位默认建兵营，也可在放置状态按 `1` 指定。农民到位后开始施工，兵营工期约 35 秒，当前席位的第一座建筑用起步预留。
+4. 施工完成后，选中 `Barracks` 按 `T`，约 14 秒后兵营旁出现剑士。首个剑士也用起步预留。农民施工期间不能接另一项工作，建好后可以继续采集。
+5. 按 `G` 选军队，按住 `D` 把镜头向右移，可用滚轮拉远。右键 `Enemy Outpost` 拆前哨，再右键更右边的 `Enemy Main Base`。敌方主基地归零后出现 `VICTORY`；前哨不是胜负目标，可绕行。
+
+独立试玩窗口关闭后可重新执行 `Play`。此版本没有存档、重赛菜单或第一人称。
+
+### 键鼠速查
+
+- 房间：`1` 剑士、`2` 枪兵（二者共用兵营席位）、`3` 弓兵、`4` 骑士、`5` 冲车、`6` 近卫；`Enter` 切换准备。
+- 镜头与选择：`WASD` 平移，滚轮缩放；左键点选或拖框选中自己的单位，`F` 选农民，`G` 选全部军队。
+- 右键按目标工作：地面移动，资源点采集，己方主基地让农民交货，敌方单位或建筑攻击。
+- 建造：`B` 开启；可以按 `1` 兵营、`2` 靶场、`3` 马厩、`4` 攻城工坊、`5` 城堡改选；左键空地块确认，`B` 或右键取消。
+- `T` 在选中的本职业生产建筑训练；`U` 在主基地研究携带量（60 食物、25 黄金），或在兵营为剑士研究护甲（35 食物、30 黄金）。两项科技分别消耗共享库存，不能花起步预留。
+
+## 两人开发局与五人合作房
+
+在房主和客户端机器分别运行下列命令。两人本机测试可以用 `127.0.0.1`，跨机器将它替换为房主的局域网 IPv4 地址。双方使用同一份项目版本。
+
+```powershell
+# 房主：两人开发局；去掉 -Players 2 即为正常五人房
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Prototype.ps1 Host -Players 2
+# 每台客户端
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Prototype.ps1 Join -Address 127.0.0.1
+```
+
+默认端口为 UDP 7777。如果端口被占或局域网无法直连，先确认房主已进房并且防火墙允许该端口；改端口时房主和加入端加同一个 `-Port`。每人选不同席位并按 `Enter`。五人局可分配 `1/2`、`3`、`4`、`5`、`6`，开局只允许控制自己的一个农民和该兵种。两人局只需两人准备，但没有 AI 队友填剩余席位。
+
+## 开发变更怎么走
+
+1. **改规则前先确定验收场景。** 价格、工期和科技关系改 `RulesCatalog.h`；归属、扣费、计时及胜负改 `MatchRules` 并更新 `Tests/`。地形、资源点、AI 与战斗改 `Private/Graybox/`；新增网络指令同时覆盖拒绝路径和真实客户端路径。
+2. **快跑纯规则。** 在支持 C++20 的 MSVC 环境、安装 CMake 3.20+ 后执行。若 `cmake` 不在 PATH，可使用 Visual Studio 中附带的 CMake 和 CTest。
+
+```powershell
+cmake -S . -B .build/rules
+cmake --build .build/rules --config Debug
+ctest --test-dir .build/rules -C Debug --output-on-failure
+```
+
+3. **重新编译并跑 UE 回归。** 先关闭正在运行的游戏或编辑器，避免 Windows 锁住 DLL。`Test` 会编译 Win64 Development 编辑器，运行单机闭环、五席位真实联机闭环和双人规则适配冒烟测试。按 `.build/ue-tests/<本次运行 ID>/index.json` 判断通过与否；详细日志在 `Saved/Logs/`。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Prototype.ps1 Test
+# 仅编译编辑器，或验证 Win64 游戏目标
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Prototype.ps1 Build
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Prototype.ps1 Build -Target Game
+```
+
+4. **回到有画面的试玩。** 改镜头、鼠标、HUD 或地图后执行 `Play` 走一遍上面的单人流程；改权限、共享资源或同步时，加跑两人 `Host` / `Join`。发起五人试玩时记录五人的首兵时间、第一次拆前哨的分工和失利后能否重新组织进攻。
+
+编译需要 UE 5.8、MSVC、Windows SDK 和 .NET Framework SDK。遇到 `Could not find NetFxSDK install dir`，用 Visual Studio Installer 安装 **.NET Framework 4.8 SDK**。`Play` 使用 UE 的开发运行环境；`Build -Target Game` 只生成游戏二进制，不能当独立发布包运行。

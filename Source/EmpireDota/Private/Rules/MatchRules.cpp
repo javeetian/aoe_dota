@@ -293,10 +293,10 @@ bool MatchRules::Spend(const Resources& cost)
     return true;
 }
 
-EntityId MatchRules::SpawnUnit(PlayerId player, UnitType type)
+EntityId MatchRules::SpawnUnit(PlayerId player, UnitType type, EntityId spawnBuilding)
 {
     const auto id = NextEntity++;
-    Units.emplace(id, UnitState{player, type});
+    Units.emplace(id, UnitState{player, type, spawnBuilding});
     return id;
 }
 
@@ -371,7 +371,7 @@ bool MatchRules::AdvanceOneSecond()
         }
         if (building.Training && --building.Training->Seconds == 0)
         {
-            SpawnUnit(building.Training->Owner, building.Training->Type);
+            SpawnUnit(building.Training->Owner, building.Training->Type, entry.first);
             building.Training.reset();
         }
         if (building.Research && --building.Research->Seconds == 0)

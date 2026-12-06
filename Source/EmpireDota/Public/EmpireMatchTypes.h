@@ -107,6 +107,7 @@ struct FEmpireUnitView
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") int32 OwnerId = 0;
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") EEmpireUnitType Type = EEmpireUnitType::None;
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") int32 ArmorBonus = 0;
+    UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") int32 SpawnBuildingId = 0;
 };
 
 USTRUCT(BlueprintType)

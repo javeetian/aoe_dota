@@ -160,6 +160,8 @@ void FiveSeatStarter()
         const auto troop = FindTroop(game, match.Team[i], match.Troops[i]);
         Require(troop != 0 && game.CanCommand(match.Team[i], troop) &&
             !game.CanCommand(match.Team[(i + 1) % buildings.size()], troop), "trained troop ownership");
+        Require(game.GetUnits().at(troop).SpawnBuilding == buildings[i] &&
+            game.GetUnits().at(match.Farmer(i)).SpawnBuilding == 0, "spawn comes from the actual training facility");
     }
     Require(game.Train(match.Team[0], buildings[0], UnitType::Swordsman) == Decision::InsufficientResources,
         "additional training cannot reuse a starter reserve");

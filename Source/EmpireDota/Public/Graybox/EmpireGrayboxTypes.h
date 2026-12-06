@@ -1,0 +1,56 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "EmpireMatchTypes.h"
+#include "EmpireGrayboxTypes.generated.h"
+
+class AEmpireGrayboxPiece;
+
+UENUM()
+enum class EEmpirePieceKind : uint8
+{
+    None, FriendlyBase, EnemyBase, Plot, Facility, Resource, FriendlyUnit, EnemyUnit, Outpost
+};
+
+UENUM()
+enum class EEmpireResourceKind : uint8
+{
+    None, Food, Wood, Gold
+};
+
+UENUM()
+enum class EEmpireWorldAction : uint8
+{
+    None, Move, Gather, Deliver, Construct, Attack
+};
+
+USTRUCT()
+struct FEmpirePieceState
+{
+    GENERATED_BODY()
+
+    UPROPERTY() EEmpirePieceKind Kind = EEmpirePieceKind::None;
+    UPROPERTY() EEmpireUnitType Unit = EEmpireUnitType::None;
+    UPROPERTY() EEmpireFacility Facility = EEmpireFacility::None;
+    UPROPERTY() EEmpireResourceKind Resource = EEmpireResourceKind::None;
+    UPROPERTY() int32 RuleId = 0;
+    UPROPERTY() int32 PlayerId = 0;
+    UPROPERTY() int32 Health = 0;
+    UPROPERTY() int32 MaxHealth = 0;
+    UPROPERTY() int32 ResourceLeft = 0;
+    UPROPERTY() EEmpireResourceKind CarriedResource = EEmpireResourceKind::None;
+    UPROPERTY() int32 CarriedAmount = 0;
+    UPROPERTY() bool bConstructing = false;
+};
+
+USTRUCT()
+struct FEmpireWorldOrder
+{
+    GENERATED_BODY()
+
+    UPROPERTY() EEmpireWorldAction Action = EEmpireWorldAction::None;
+    UPROPERTY() TArray<int32> UnitIds;
+    UPROPERTY() TObjectPtr<AEmpireGrayboxPiece> Target = nullptr;
+    UPROPERTY() FIntPoint Destination = FIntPoint::ZeroValue;
+    UPROPERTY() EEmpireFacility Facility = EEmpireFacility::None;
+};
