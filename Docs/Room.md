@@ -16,3 +16,4 @@
 - 房主传 `/Engine/Maps/Entry?EmpirePlayers=2?listen` 开两人开发房，或用 [Prototype.ps1](../Scripts/Prototype.ps1)。五人房可加 `?EmpireScenario=Rapid` 走快速对局。客户端传 `127.0.0.1:7777` 或 `unreal://hostname:7777`；房主用 `-port=<port>` 指定监听端口。
 - 无需额外地图资产：原生主菜单复用 `Entry`，只在进入房间时生成战场。
 - `EmpireDota.Editor.RoomLoopback` 用监听主机与本机真实客户端走重连和重赛。要单独运行，用 `UnrealEditor-Cmd.exe` 的 `-ExecCmds="Automation RunTests EmpireDota.Editor.RoomLoopback" -TestExit="Automation Test Queue Empty"`。纯规则 `room_rejoin_and_rematch` 检查离线施工和训练、预留、席位重置和 ID 连续性。
+- 本机复现「传输层丢包」可用 [LoopbackRelay.py](../Scripts/LoopbackRelay.py)：客户端连中继端口，中继再转发到房主端口；创建暂停文件后双向丢包，可得到真实 `ConnectionTimeout` 与主菜单重连入口，而无需改 Windows 防火墙。

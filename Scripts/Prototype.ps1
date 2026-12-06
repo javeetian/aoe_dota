@@ -107,6 +107,8 @@ if (-not (Test-Path -LiteralPath (Join-Path $Root 'Binaries\Win64\UnrealEditor-E
 
 $URL = $Map
 if ($Action -eq 'Host') {
+    # Match OpenLevel option style: each key after the map is introduced with ?.
+    # Using & after UE injects Name=Player collapses "listen" into the Name value.
     $URL = "${Map}?listen"
     if ($Players -ne 5) {
         $URL += "?EmpirePlayers=$Players"

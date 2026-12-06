@@ -26,6 +26,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Package.ps1 -Confi
 - 同一 Shipping 包另用五个独立图形进程联机：房主带 `-multihome=127.0.0.1 -port=47777` 从菜单开房，其余四端从菜单按 `127.0.0.1:47777` 加入。枪兵、弓兵、骑士、冲车、近卫五席全部准备后进入正式石脊关；五端看见相同库存和开局时钟。近卫客户端主动离房期间，原农民仍在交木材（共享木材由 80 增到 90）；同一进程重新认领 P5 和原农民任务，其余四端未中断。
 - 这场五端回环测试不出兵防守。五端同步显示首波预警和基地遇袭，`05:26` 己方主基地被 AI 攻破，五端都显示失败。房主让全队回到原房，保留 P1–P5 并清空准备状态；换剑士重新准备后五端进入第 2 局，时钟、库存和农民任务恢复初始状态。这不是正式局的真人用时样本，也未更改防火墙或测试物理断网。截图：`.build/shipping-room/20261206T143305Z/` 中的 `five-seat-raid-warning.png`、`five-seat-defeat.png` 和 `five-seat-round-two.png`。
 - Development 独立进程日志：`.build/packaged-smoke/20261206T142224Z-af79d0ec/`。快速局客机在 `01:09` 击破敌方主基地；闲置局 AI 在 `02:43` 击破己方主基地。两局的房主和客机均验证目标零血及胜败，回同一房间后保留身份、重置战场与统计。时间为对局钟，不是正式局的节奏样本。
+- 本机用 `Scripts/LoopbackRelay.py` 把客户端接到 `127.0.0.1:47778`，再经中继到两人 Development 房主 `47777`；创建暂停文件后双向丢包。客户端在约 60 秒后出现真实 `ConnectionTimeout`，回到主菜单并显示「Connection to the host was lost…」与 **Reconnect to last room**；房主仍保留空出席位。证据：`.build/shipping-room/transport-udp-20261206T154200Z/`。这不是物理拔线或跨机断网。
 - 最终游戏源版本通过 10 项纯规则测试和 6 项 UE 自动化，包括两种五席阵容、双视角和断线认领。报告：`.build/ue-tests/dd9606b36f7a47eebd7fa3ba3551e239/index.json`。
 
 ## 对外验收（待实测）

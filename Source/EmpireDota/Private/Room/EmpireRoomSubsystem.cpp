@@ -247,6 +247,15 @@ bool UEmpireRoomSubsystem::JoinEndpoint(const FString& Address)
 
 bool UEmpireRoomSubsystem::Reconnect()
 {
+    if (LastSeat.TravelAddress.IsEmpty())
+    {
+        return false;
+    }
+    // NetworkFailure recovery opens the front menu asynchronously. An explicit reconnect
+    // click must not wait on the recovery ticker, which can leave JoinEndpoint blocked.
+    bRecovering = false;
+    bReturnRequested = false;
+    JoinDeadline = 0.0;
     return JoinEndpoint(LastSeat.TravelAddress);
 }
 
