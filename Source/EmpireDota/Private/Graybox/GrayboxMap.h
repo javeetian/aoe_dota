@@ -92,6 +92,16 @@ inline FUnitStyle CombatStyle(const FEmpirePieceState& State)
     }
 }
 
+inline double EyeHeight(EEmpireUnitType Type)
+{
+    switch (Type)
+    {
+    case EEmpireUnitType::Knight: return 175.0;
+    case EEmpireUnitType::Ram: return 136.0;
+    default: return 104.0;
+    }
+}
+
 inline int32 AttackDamage(const FEmpirePieceState& Attacker, const FEmpirePieceState& Defender)
 {
     const auto Style = CombatStyle(Attacker);

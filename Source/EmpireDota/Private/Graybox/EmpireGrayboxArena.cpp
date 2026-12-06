@@ -389,6 +389,8 @@ EEmpireCommandResult AEmpireGrayboxArena::IssueOrder(AEmpireGrayboxController& P
         Agent->BuildType = Order.Facility;
         Agent->WorkTime = 0;
         Agent->bHasPath = false;
+        Agent->Steering = FVector2D::ZeroVector;
+        Agent->SteeringPlayer.Reset();
         if (Unit == EEmpireUnitType::Guard)
         {
             SetEscortTarget(*Body, Order.Action == EEmpireWorldAction::Escort ? Target->GetPiece().RuleId : 0);

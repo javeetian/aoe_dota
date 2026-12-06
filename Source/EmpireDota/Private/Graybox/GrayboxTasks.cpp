@@ -8,6 +8,10 @@
 void AEmpireGrayboxArena::StepAgent(AEmpireGrayboxPiece& Piece, FAgent& Agent, float Delta)
 {
     Agent.AttackCooldown = FMath::Max(0.0f, Agent.AttackCooldown - Delta);
+    if (StepSteering(Piece, Agent, Delta))
+    {
+        return;
+    }
     if (Piece.GetPiece().Kind == EEmpirePieceKind::EnemyUnit)
     {
         StepEnemy(Piece, Agent, Delta);
@@ -181,11 +185,39 @@ void AEmpireGrayboxArena::StepAttack(AEmpireGrayboxPiece& Piece, FAgent& Agent, 
     {
         Agent.Action = EEmpireWorldAction::None;
     }
-    if (Status == ETravel::Arrived && Agent.AttackCooldown <= 0.0f)
+    if (Status == ETravel::Arrived)
     {
-        Damage(*Target, AttackDamage(Piece.GetPiece(), Target->GetPiece()), Style.Reach > 1);
-        Agent.AttackCooldown = Style.AttackInterval;
+        Strike(Piece, Agent, *Target);
     }
+}
+
+EEmpireCommandResult AEmpireGrayboxArena::Strike(AEmpireGrayboxPiece& Piece, FAgent& Agent, AEmpireGrayboxPiece& Target)
+{
+    using enum EEmpireCommandResult;
+    using namespace EmpireGraybox;
+    const auto& Attacker = Piece.GetPiece();
+    const auto& Defender = Target.GetPiece();
+    const bool bFriendly = Attacker.Kind == EEmpirePieceKind::FriendlyUnit;
+    const bool bLegalTarget = bFriendly
+        ? Defender.Kind == EEmpirePieceKind::EnemyUnit || Defender.Kind == EEmpirePieceKind::EnemyBase ||
+            Defender.Kind == EEmpirePieceKind::Outpost
+        : Defender.Kind == EEmpirePieceKind::FriendlyUnit || Defender.Kind == EEmpirePieceKind::FriendlyBase ||
+            Defender.Kind == EEmpirePieceKind::Facility;
+    const auto Style = CombatStyle(Attacker);
+    const FIntPoint From = ToCell(Piece.GetActorLocation());
+    const FIntPoint To = ToCell(Target.GetActorLocation());
+    if (!bLegalTarget || Defender.Health <= 0 || Style.Damage <= 0 || Distance(From, To) > Style.Reach ||
+        !HasLine(From, To))
+    {
+        return InvalidTarget;
+    }
+    if (Agent.AttackCooldown > 0.0f)
+    {
+        return Busy;
+    }
+    Damage(Target, AttackDamage(Attacker, Defender), Style.Reach > 1);
+    Agent.AttackCooldown = Style.AttackInterval;
+    return Accepted;
 }
 
 void AEmpireGrayboxArena::StepEscort(AEmpireGrayboxPiece& Piece, FAgent& Agent, float Delta)

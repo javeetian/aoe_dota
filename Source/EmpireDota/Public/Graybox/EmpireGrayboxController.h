@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EmpirePlayerController.h"
+#include "Engine/NetSerialization.h"
 #include "Graybox/EmpireGrayboxTypes.h"
 #include "InputCoreTypes.h"
 #include "EmpireGrayboxController.generated.h"
@@ -24,10 +25,26 @@ public:
     UFUNCTION(Server, Reliable)
     void ServerPlaceRallyMarker(FIntPoint Cell);
 
+    UFUNCTION(Server, Reliable)
+    void ServerSetDirectView(int32 Epoch, int32 UnitId);
+
+    UFUNCTION(Server, Unreliable)
+    void ServerSteerDirect(int32 Epoch, FVector2D Direction);
+
+    UFUNCTION(Server, Reliable)
+    void ServerAimDirect(int32 Epoch, FVector_NetQuantizeNormal Aim);
+
+    // Local view only. Entering does not assign or cancel a world order.
+    bool EnterDirectView(AEmpireGrayboxPiece* Unit);
+    void ExitDirectView();
+    AEmpireGrayboxPiece* GetDirectViewUnit() const { return DirectUnit.Get(); }
+
     void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
+    void UpdateHiddenComponents(const FVector& ViewLocation, TSet<FPrimitiveComponentId>& HiddenComponents) override;
 
 protected:
     void BeginPlay() override;
+    void EndPlay(const EEndPlayReason::Type Reason) override;
     void SetupInputComponent() override;
     void PlayerTick(float DeltaSeconds) override;
 
@@ -43,6 +60,9 @@ private:
 
     UFUNCTION(Client, Reliable)
     void ClientRallyMarkerResolved(EEmpireCommandResult Result);
+
+    UFUNCTION(Client, Reliable)
+    void ClientDirectViewRejected(int32 Epoch, EEmpireCommandResult Result);
 
     UFUNCTION()
     void OnRuleCommandResolved(EEmpireCommandKind Kind, EEmpireCommandResult Result);
@@ -70,9 +90,22 @@ private:
     void FocusTeamSignal();
     void ZoomIn();
     void ZoomOut();
+    void LookDirectX(float Axis);
+    void LookDirectY(float Axis);
+    void TickDirectView(float DeltaSeconds);
+    void ApplyPointerMode();
+    void ClearServerDirectView();
     void ShowFeedback(FString Message, bool bError = false);
 
     TArray<TWeakObjectPtr<AEmpireGrayboxPiece>> Selection;
+    TWeakObjectPtr<AEmpireGrayboxPiece> DirectUnit;
+    FRotator DirectLook = FRotator::ZeroRotator;
+    float SteerTime = 0.0f;
+    int32 DirectEpoch = 0;
+    int32 ServerDirectEpoch = 0;
+    int32 ServerDirectUnit = 0;
+    bool bDirectView = false;
+    bool bWasSteering = false;
     FVector Focus{-1390, 0, 0};
     float CameraDistance = 2350.0f;
     FVector2D DragStart = FVector2D::ZeroVector;

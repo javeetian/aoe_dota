@@ -19,6 +19,11 @@ public:
     AEmpireGrayboxArena();
     EEmpireCommandResult IssueOrder(AEmpireGrayboxController& Player, const FEmpireWorldOrder& Order);
     EEmpireCommandResult PlaceRallyMarker(const AEmpireGrayboxController& Player, FIntPoint Cell);
+    EEmpireCommandResult CanEnterDirect(const AEmpireGrayboxController& Player, int32 UnitId) const;
+    EEmpireCommandResult AimDirect(AEmpireGrayboxController& Player, int32 UnitId, FVector Aim,
+        EEmpireWorldAction& Action);
+    void SteerDirect(AEmpireGrayboxController& Player, int32 UnitId, FVector2D Direction);
+    void ReleaseDirect(const AEmpireGrayboxController& Player, int32 UnitId);
 
 protected:
     void BeginPlay() override;
@@ -43,6 +48,10 @@ private:
         float AttackCooldown = 0;
         float DecisionCooldown = 0;
         bool bRaider = false;
+        // Continuous input is temporary; the current tactical order remains separate.
+        TWeakObjectPtr<AEmpireGrayboxController> SteeringPlayer;
+        FVector2D Steering = FVector2D::ZeroVector;
+        double SteeringUntil = 0.0;
     };
 
     void BuildScenery();
@@ -54,6 +63,8 @@ private:
     bool IsBusyFarmer(int32 UnitId, const FEmpireMatchSnapshot& View) const;
     bool IsPassable(FIntPoint Cell) const;
     bool HasLine(FIntPoint From, FIntPoint To) const;
+    AEmpireGrayboxPiece* DirectBody(int32 UnitId) const;
+    bool StepSteering(AEmpireGrayboxPiece& Piece, FAgent& Agent, float Delta);
     bool FindPath(FIntPoint Start, FIntPoint Target, int32 Reach, TArray<FIntPoint>& Path) const;
     ETravel Travel(AEmpireGrayboxPiece& Piece, FAgent& Agent, FIntPoint Goal, int32 Reach, float Delta);
     void StepAgent(AEmpireGrayboxPiece& Piece, FAgent& Agent, float Delta);
@@ -65,6 +76,7 @@ private:
     void StepEscort(AEmpireGrayboxPiece& Piece, FAgent& Agent, float Delta);
     void SetEscortTarget(AEmpireGrayboxPiece& Guard, int32 RuleId);
     void StepAttack(AEmpireGrayboxPiece& Piece, FAgent& Agent, float Delta);
+    EEmpireCommandResult Strike(AEmpireGrayboxPiece& Piece, FAgent& Agent, AEmpireGrayboxPiece& Target);
     void StepOutpost(float Delta);
     AEmpireGrayboxPiece* NearbyFriendly(FIntPoint From, int32 Reach) const;
     AEmpireGrayboxPiece* EnemyTarget(FIntPoint From, EEmpireEnemyRole EnemyRole, const FAgent& Agent) const;

@@ -126,7 +126,11 @@ void AEmpireGrayboxHUD::DrawLobby(const AEmpireGrayboxController& Player, const 
 void AEmpireGrayboxHUD::DrawMatch(const AEmpireGrayboxController& Player, const FEmpireMatchSnapshot& View)
 {
     using namespace EmpireGraybox;
-    DrawPieces(Player);
+    const auto* DirectUnit = Player.GetDirectViewUnit();
+    if (!DirectUnit)
+    {
+        DrawPieces(Player);
+    }
     DrawRect(Panel, 0, 0, Canvas->ClipX, 62);
     DrawText(FString::Printf(TEXT("Shared stockpile: %s"), *Stock(View.Available)),
         FLinearColor::White, 16, 9, nullptr, 1.28f);
@@ -149,6 +153,23 @@ void AEmpireGrayboxHUD::DrawMatch(const AEmpireGrayboxController& Player, const 
 
     const float Bottom = Canvas->ClipY - 76;
     DrawRect(Panel, 0, Bottom, Canvas->ClipX, 76);
+    if (DirectUnit)
+    {
+        const auto& State = DirectUnit->GetPiece();
+        const float X = Canvas->ClipX * 0.5f;
+        const float Y = Canvas->ClipY * 0.5f;
+        DrawLine(X - 9, Y, X + 9, Y, Panel, 3.0f);
+        DrawLine(X, Y - 9, X, Y + 9, Panel, 3.0f);
+        DrawLine(X - 7, Y, X + 7, Y, FLinearColor::White, 1.0f);
+        DrawLine(X, Y - 7, X, Y + 7, FLinearColor::White, 1.0f);
+        DrawText(FString::Printf(TEXT("DIRECT VIEW  |  %s  |  HP %d/%d"), UnitName(State.Unit), State.Health, State.MaxHealth),
+            Good, 16, Bottom + 7, nullptr, 1.16f);
+        DrawText(State.Unit == EEmpireUnitType::Farmer ? TEXT("Aim and click a nearby resource or Main Base")
+            : State.Unit == EEmpireUnitType::Guard ? TEXT("Aim and click to strike an enemy or escort a nearby ally")
+            : TEXT("Aim and click to strike an enemy in range"), Accent, 16, Bottom + 30);
+        DrawText(TEXT("WASD move   Mouse look   Wheel back / Esc return to command view"), Muted, 16, Bottom + 51);
+        return;
+    }
     if (Player.BuildChoice != EEmpireFacility::None)
     {
         DrawText(FString::Printf(TEXT("BUILD: %s  |  Click an empty plot  |  B or right-click cancels"),
@@ -202,8 +223,8 @@ void AEmpireGrayboxHUD::DrawMatch(const AEmpireGrayboxController& Player, const 
     }
     const auto* Me = Player.GetLocalPlayerView();
     DrawText(Me && Me->Troop == EEmpireUnitType::Guard
-        ? TEXT("WASD pan   Wheel zoom   Right-click an ally to escort   R rally   Space focus")
-        : TEXT("WASD pan   Wheel zoom   Left select   Right order   R rally at cursor   Space focus"),
+        ? TEXT("WASD pan   Wheel zoom / direct view   Right-click ally to escort   R rally   Space focus")
+        : TEXT("WASD pan   Wheel zoom / direct view   Left select   Right order   R rally   Space focus"),
         Muted, 16, Bottom + 50);
 
     FVector2D End;

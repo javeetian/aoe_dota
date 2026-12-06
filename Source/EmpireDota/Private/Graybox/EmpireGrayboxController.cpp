@@ -41,7 +41,7 @@ const TCHAR* Explain(EEmpireCommandResult Result)
     case SeatTaken: return TEXT("Another player has that military seat.");
     case InvalidTarget: return TEXT("Choose a valid, reachable target or a finished facility.");
     case NotOwned: return TEXT("You can only order your own units.");
-    case Busy: return TEXT("The farmer or facility is already busy.");
+    case Busy: return TEXT("That unit or facility is busy or recovering.");
     case InsufficientResources: return TEXT("Not enough resources in the shared stockpile.");
     case PopulationLimit: return TEXT("Military population limit reached.");
     case ResearchInProgress: return TEXT("That upgrade is already in progress.");
@@ -62,13 +62,15 @@ void AEmpireGrayboxController::BeginPlay()
     if (IsLocalController())
     {
         SetViewTarget(this);
-        bShowMouseCursor = true;
-        FInputModeGameAndUI InputMode;
-        InputMode.SetHideCursorDuringCapture(false);
-        InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-        SetInputMode(InputMode);
+        ApplyPointerMode();
         OnCommandResolved.AddDynamic(this, &AEmpireGrayboxController::OnRuleCommandResolved);
     }
+}
+
+void AEmpireGrayboxController::EndPlay(const EEndPlayReason::Type Reason)
+{
+    ClearServerDirectView();
+    Super::EndPlay(Reason);
 }
 
 void AEmpireGrayboxController::SetupInputComponent()
@@ -87,6 +89,9 @@ void AEmpireGrayboxController::SetupInputComponent()
     InputComponent->BindKey(EKeys::Enter, IE_Pressed, this, &AEmpireGrayboxController::ToggleReady);
     InputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AEmpireGrayboxController::ZoomIn);
     InputComponent->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AEmpireGrayboxController::ZoomOut);
+    InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AEmpireGrayboxController::ExitDirectView);
+    InputComponent->BindAxisKey(EKeys::MouseX, this, &AEmpireGrayboxController::LookDirectX);
+    InputComponent->BindAxisKey(EKeys::MouseY, this, &AEmpireGrayboxController::LookDirectY);
     for (const FKey& Key : NumberKeys)
     {
         InputComponent->BindKey(Key, IE_Pressed, this, &AEmpireGrayboxController::NumberPressed);
@@ -101,6 +106,13 @@ void AEmpireGrayboxController::PlayerTick(float DeltaSeconds)
         return;
     }
 
+    Selection.RemoveAll([](const auto& Piece) { return !Piece.IsValid(); });
+    if (bDirectView)
+    {
+        TickDirectView(DeltaSeconds);
+        return;
+    }
+
     const FVector Pan(
         static_cast<int32>(IsInputKeyDown(EKeys::D)) - static_cast<int32>(IsInputKeyDown(EKeys::A)),
         static_cast<int32>(IsInputKeyDown(EKeys::S)) - static_cast<int32>(IsInputKeyDown(EKeys::W)), 0.0);
@@ -108,12 +120,18 @@ void AEmpireGrayboxController::PlayerTick(float DeltaSeconds)
     const FVector Edge = EmpireGraybox::ToWorld({EmpireGraybox::HalfWidth, EmpireGraybox::HalfHeight});
     Focus.X = FMath::Clamp(Focus.X, -Edge.X, Edge.X);
     Focus.Y = FMath::Clamp(Focus.Y, -Edge.Y, Edge.Y);
-    Selection.RemoveAll([](const auto& Piece) { return !Piece.IsValid(); });
 }
 
 void AEmpireGrayboxController::CalcCamera(float, FMinimalViewInfo& OutResult)
 {
     OutResult = FMinimalViewInfo{};
+    if (const auto* Unit = GetDirectViewUnit())
+    {
+        OutResult.Location = Unit->GetActorLocation() + FVector(0, 0, EmpireGraybox::EyeHeight(Unit->GetPiece().Unit));
+        OutResult.Rotation = DirectLook;
+        OutResult.FOV = 85.0f;
+        return;
+    }
     OutResult.Rotation = FRotator(-61, -90, 0);
     OutResult.Location = Focus - OutResult.Rotation.Vector() * CameraDistance;
     OutResult.FOV = 60.0f;
@@ -121,11 +139,26 @@ void AEmpireGrayboxController::CalcCamera(float, FMinimalViewInfo& OutResult)
 
 void AEmpireGrayboxController::ZoomIn()
 {
-    CameraDistance = FMath::Max(680.0f, CameraDistance / 1.18f);
+    constexpr float Nearest = 680.0f;
+    if (bDirectView)
+    {
+        return;
+    }
+    if (CameraDistance <= Nearest && BuildChoice == EEmpireFacility::None && Selection.Num() == 1)
+    {
+        EnterDirectView(Selection[0].Get());
+        return;
+    }
+    CameraDistance = FMath::Max(Nearest, CameraDistance / 1.18f);
 }
 
 void AEmpireGrayboxController::ZoomOut()
 {
+    if (bDirectView)
+    {
+        ExitDirectView();
+        return;
+    }
     CameraDistance = FMath::Min(5700.0f, CameraDistance * 1.18f);
 }
 
@@ -220,7 +253,7 @@ void AEmpireGrayboxController::Select(AEmpireGrayboxPiece* Piece)
 
 void AEmpireGrayboxController::SelectFarmer()
 {
-    if (!IsInMatch())
+    if (bDirectView || !IsInMatch())
     {
         return;
     }
@@ -239,7 +272,7 @@ void AEmpireGrayboxController::SelectFarmer()
 
 void AEmpireGrayboxController::SelectArmy()
 {
-    if (!IsInMatch())
+    if (bDirectView || !IsInMatch())
     {
         return;
     }
@@ -255,6 +288,11 @@ void AEmpireGrayboxController::SelectArmy()
 
 void AEmpireGrayboxController::LeftPressed()
 {
+    if (bDirectView)
+    {
+        ServerAimDirect(DirectEpoch, DirectLook.Vector());
+        return;
+    }
     if (IsInMatch())
     {
         bDragging = GetMousePosition(DragStart.X, DragStart.Y);
@@ -316,7 +354,7 @@ void AEmpireGrayboxController::LeftReleased()
 
 void AEmpireGrayboxController::RightPressed()
 {
-    if (!IsInMatch())
+    if (bDirectView || !IsInMatch())
     {
         return;
     }
@@ -374,6 +412,10 @@ void AEmpireGrayboxController::RightPressed()
 
 void AEmpireGrayboxController::ToggleBuild()
 {
+    if (bDirectView)
+    {
+        return;
+    }
     if (BuildChoice != EEmpireFacility::None)
     {
         BuildChoice = EEmpireFacility::None;
@@ -435,7 +477,7 @@ void AEmpireGrayboxController::Train()
 {
     const auto* Piece = Selection.Num() == 1 ? Selection[0].Get() : nullptr;
     const auto* Me = GetLocalPlayerView();
-    if (!IsInMatch() || !Me)
+    if (bDirectView || !IsInMatch() || !Me)
     {
         return;
     }
@@ -455,7 +497,7 @@ void AEmpireGrayboxController::Research()
 {
     const auto* Piece = Selection.Num() == 1 ? Selection[0].Get() : nullptr;
     const auto* Me = GetLocalPlayerView();
-    if (!IsInMatch() || !Me)
+    if (bDirectView || !IsInMatch() || !Me)
     {
         return;
     }
@@ -480,7 +522,7 @@ void AEmpireGrayboxController::Research()
 
 void AEmpireGrayboxController::MarkRally()
 {
-    if (!IsInMatch())
+    if (bDirectView || !IsInMatch())
     {
         return;
     }
@@ -500,6 +542,7 @@ void AEmpireGrayboxController::FocusTeamSignal()
     if (IsInMatch())
     {
         const auto* Signal = GetPriorityTeamSignal();
+        ExitDirectView();
         Focus = Signal ? Signal->Location : EmpireGraybox::ToWorld(EmpireGraybox::Home);
     }
 }
