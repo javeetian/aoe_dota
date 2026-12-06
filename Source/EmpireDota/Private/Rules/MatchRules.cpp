@@ -16,6 +16,31 @@ void Add(Resources& total, const Resources& amount)
 }
 }
 
+std::int32_t UnitBonuses::ApplyAttackDamage(std::int32_t baseDamage, bool mountedTarget) const
+{
+    return baseDamage + AttackDamage + (mountedTarget ? MountedDamage : 0);
+}
+
+double UnitBonuses::ApplyMoveSpeed(double baseSpeed) const
+{
+    return baseSpeed * (1.0 + MoveSpeedPercent / 100.0);
+}
+
+std::int32_t UnitBonuses::ApplyArmor(std::int32_t damage) const
+{
+    return damage > 0 ? std::max(1, damage - Armor) : 0;
+}
+
+std::int32_t UnitBonuses::RedirectedDamage(std::int32_t damage, std::int32_t baseCap) const
+{
+    if (damage < 2)
+    {
+        return 0;
+    }
+    // Shield Wall adds damage to the normal capped share, but cannot absorb the entire hit.
+    return std::min(damage - 1, std::min(baseCap, damage / 2) + EscortShare);
+}
+
 MatchRules::MatchRules(std::int32_t requiredPlayers)
     : RequiredPlayers(std::clamp(requiredPlayers, std::int32_t{1}, MaxPlayers))
 {
@@ -281,11 +306,11 @@ Decision MatchRules::Research(PlayerId player, EntityId building, Technology upg
     }
 
     const auto& owner = Players.at(player);
-    const bool teamWide = definition->RequiredTroop == UnitType::None;
-    if (!teamWide && owner.Troop != definition->RequiredTroop)
+    if (catalog::ResearchFor(found->second.Type, owner.Troop) != definition)
     {
         return Decision::InvalidLoadout;
     }
+    const bool teamWide = definition->RequiredTroop == UnitType::None;
     const auto& completed = teamWide ? TeamResearch : owner.Research;
     if (completed.contains(upgrade))
     {
@@ -474,18 +499,26 @@ std::int32_t MatchRules::PopulationUsed(PlayerId player) const
 
 std::int32_t MatchRules::FarmerCarryCapacity() const
 {
+    constexpr auto* upgrade = catalog::ResearchFor(Facility::MainBase, UnitType::None);
     return catalog::BaseCarryCapacity +
-        (TeamResearch.contains(Technology::CarryCapacity) ? catalog::CarryCapacityUpgrade : 0);
+        (TeamResearch.contains(upgrade->Type) ? upgrade->CarryBonus : 0);
+}
+
+UnitBonuses MatchRules::GetUnitBonuses(EntityId unit) const
+{
+    const auto found = Units.find(unit);
+    if (found == Units.end())
+    {
+        return {};
+    }
+    const auto* troop = catalog::Find(catalog::Troops, found->second.Type);
+    const auto* upgrade = troop ? catalog::ResearchFor(troop->FacilityType, troop->Type) : nullptr;
+    return upgrade && Players.at(found->second.Owner).Research.contains(upgrade->Type)
+        ? upgrade->Bonuses : UnitBonuses{};
 }
 
 std::int32_t MatchRules::UnitArmorBonus(EntityId unit) const
 {
-    const auto found = Units.find(unit);
-    if (found != Units.end() && found->second.Type == UnitType::Swordsman &&
-        Players.at(found->second.Owner).Research.contains(Technology::SwordArmor))
-    {
-        return catalog::SwordArmorUpgrade;
-    }
-    return 0;
+    return GetUnitBonuses(unit).Armor;
 }
 }

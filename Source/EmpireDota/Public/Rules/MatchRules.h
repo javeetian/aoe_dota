@@ -24,7 +24,7 @@ enum class UnitType : std::uint8_t
 
 enum class Technology : std::uint8_t
 {
-    None, CarryCapacity, SwordArmor
+    None, CarryCapacity, SwordArmor, SpearMountedDamage, ArcherDamage, KnightSpeed, RamArmor, GuardEscort
 };
 
 enum class Phase : std::uint8_t
@@ -46,6 +46,22 @@ struct Resources
     std::int32_t Gold = 0;
 
     friend constexpr bool operator==(const Resources&, const Resources&) = default;
+};
+
+struct UnitBonuses
+{
+    std::int32_t Armor = 0;
+    std::int32_t AttackDamage = 0;
+    std::int32_t MountedDamage = 0;
+    std::int32_t MoveSpeedPercent = 0;
+    std::int32_t EscortShare = 0;
+
+    std::int32_t ApplyAttackDamage(std::int32_t baseDamage, bool mountedTarget) const;
+    double ApplyMoveSpeed(double baseSpeed) const;
+    std::int32_t ApplyArmor(std::int32_t damage) const;
+    std::int32_t RedirectedDamage(std::int32_t damage, std::int32_t baseCap) const;
+
+    friend constexpr bool operator==(const UnitBonuses&, const UnitBonuses&) = default;
 };
 
 struct PlayerState
@@ -135,8 +151,10 @@ public:
     const std::map<PlayerId, PlayerState>& GetPlayers() const { return Players; }
     const std::map<EntityId, UnitState>& GetUnits() const { return Units; }
     const std::map<EntityId, BuildingState>& GetBuildings() const { return Buildings; }
+    const std::set<Technology>& GetTeamResearch() const { return TeamResearch; }
     std::int32_t PopulationUsed(PlayerId player) const;
     std::int32_t FarmerCarryCapacity() const;
+    UnitBonuses GetUnitBonuses(EntityId unit) const;
     std::int32_t UnitArmorBonus(EntityId unit) const;
 
 private:

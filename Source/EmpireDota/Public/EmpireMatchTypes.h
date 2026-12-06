@@ -19,7 +19,7 @@ enum class EEmpireUnitType : uint8
 UENUM(BlueprintType)
 enum class EEmpireTechnology : uint8
 {
-    None, CarryCapacity, SwordArmor
+    None, CarryCapacity, SwordArmor, SpearMountedDamage, ArcherDamage, KnightSpeed, RamArmor, GuardEscort
 };
 
 UENUM(BlueprintType)
@@ -123,6 +123,7 @@ struct FEmpireMatchSnapshot
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") FEmpireResources Available;
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") FEmpireResources StarterReserve;
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") int32 FarmerCarryCapacity = 0;
+    UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") TArray<EEmpireTechnology> CompletedTeamResearch;
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") TArray<FEmpirePlayerView> Players;
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") TArray<FEmpireBuildingView> Buildings;
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") TArray<FEmpireUnitView> Units;

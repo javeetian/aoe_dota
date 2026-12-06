@@ -84,7 +84,7 @@ bool AEmpireGrayboxArena::StepSteering(AEmpireGrayboxPiece& Piece, FAgent& Agent
     }
 
     // Fixed small substeps, with footprint checks on both axes to prevent crossing corners or thin cells.
-    const double Distance = EmpireGraybox::CombatStyle(Piece.GetPiece()).Speed * Delta;
+    const double Distance = MoveSpeedFor(Piece.GetPiece()) * Delta;
     const int32 Count = FMath::Max(1, FMath::CeilToInt(Distance / 16.0));
     const FVector2D Step = Agent.Steering * (Distance / Count);
     FVector Location = Piece.GetActorLocation();

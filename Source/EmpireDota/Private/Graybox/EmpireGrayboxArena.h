@@ -82,6 +82,10 @@ private:
     AEmpireGrayboxPiece* EnemyTarget(FIntPoint From, EEmpireEnemyRole EnemyRole, const FAgent& Agent) const;
     AEmpireGrayboxPiece* EscortFor(const AEmpireGrayboxPiece& Target) const;
     void Damage(AEmpireGrayboxPiece& Target, int32 Amount, bool bRanged);
+    int32 AttackDamageFor(const FEmpirePieceState& Attacker, const FEmpirePieceState& Defender) const;
+    double MoveSpeedFor(const FEmpirePieceState& Unit) const;
+    int32 DamageAfterArmor(const FEmpirePieceState& Unit, int32 Amount) const;
+    int32 EscortDamageFor(const FEmpirePieceState& Guard, int32 Amount) const;
     void NotifyRaidApproaching(int32 Lead);
     void NotifyMainBaseHit(const FVector& Location);
     const FEmpireMatchSnapshot* Snapshot() const;

@@ -210,7 +210,7 @@ EEmpireCommandResult AEmpireGrayboxArena::Strike(AEmpireGrayboxPiece& Piece, FAg
         return Busy;
     }
     Piece.MulticastPlayAttackCue(Target.GetActorLocation());
-    Damage(Target, AttackDamage(Attacker, Defender), Style.Reach > 1);
+    Damage(Target, AttackDamageFor(Attacker, Defender), Style.Reach > 1);
     Agent.AttackCooldown = Style.AttackInterval;
     return Accepted;
 }
@@ -319,17 +319,13 @@ void AEmpireGrayboxArena::Damage(AEmpireGrayboxPiece& Target, int32 Amount, bool
     }
     if (State.Kind == EEmpirePieceKind::FriendlyUnit)
     {
-        if (const auto* Unit = View->Units.FindByPredicate([Id = State.RuleId](const FEmpireUnitView& U)
-            { return U.UnitId == Id; }))
-        {
-            Amount = FMath::Max(1, Amount - Unit->ArmorBonus);
-        }
+        Amount = DamageAfterArmor(State, Amount);
         if (bRanged && Amount >= 2)
         {
             if (auto* Guard = EscortFor(Target))
             {
                 // Only one nearby escort absorbs part of this hit; redirected damage cannot trigger another escort.
-                const int32 Redirected = FMath::Min(EmpireGraybox::MaxEscortDamage, Amount / 2);
+                const int32 Redirected = EscortDamageFor(Guard->GetPiece(), Amount);
                 Damage(*Guard, Redirected, false);
                 Amount -= Redirected;
             }

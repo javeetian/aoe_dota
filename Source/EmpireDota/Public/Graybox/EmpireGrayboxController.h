@@ -90,6 +90,7 @@ private:
     void Research();
     void MarkRally();
     void FocusTeamSignal();
+    void ZoomWheel(float Delta);
     void ZoomIn();
     void ZoomOut();
     void LookDirectX(float Axis);

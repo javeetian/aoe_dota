@@ -20,6 +20,7 @@ empire_enable_warnings(EmpireDotaRules)
 include(CTest)
 if(BUILD_TESTING)
     add_executable(EmpireDotaRulesTests Tests/MatchRulesTests.cpp)
+    target_include_directories(EmpireDotaRulesTests PRIVATE Source/EmpireDota/Private)
     target_link_libraries(EmpireDotaRulesTests PRIVATE EmpireDotaRules)
     empire_enable_warnings(EmpireDotaRulesTests)
 
@@ -28,6 +29,7 @@ if(BUILD_TESTING)
         five_seat_starter
         shared_spending
         research_scopes
+        per_troop_research
         population_and_cancellation
         farmer_and_disconnect
         match_outcome

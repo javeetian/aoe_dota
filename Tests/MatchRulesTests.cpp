@@ -1,6 +1,9 @@
 #include "Rules/MatchRules.h"
 
+#include "Rules/RulesCatalog.h"
+
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <limits>
@@ -39,10 +42,18 @@ struct FivePlayerMatch
     explicit FivePlayerMatch(UnitType infantry = UnitType::Swordsman)
         : Troops{infantry, UnitType::Archer, UnitType::Knight, UnitType::Ram, UnitType::Guard}
     {
+        for (auto& player : Team)
+        {
+            player = Game.Connect();
+            Require(player != 0, "could not join a standard five-player room");
+        }
+        StartRound();
+    }
+
+    void StartRound()
+    {
         for (std::size_t i = 0; i < Team.size(); ++i)
         {
-            Team[i] = Game.Connect();
-            Require(Team[i] != 0, "could not join a standard five-player room");
             Require(Game.ChooseLoadout(Team[i], Seats[i], Troops[i]) == Decision::Accepted, "slot rejected");
             Require(Game.SetReady(Team[i], true) == Decision::Accepted, "ready rejected");
             Require(Game.GetPhase() == (i + 1 == Team.size() ? Phase::InProgress : Phase::Lobby),
@@ -230,6 +241,161 @@ void ResearchScopes()
         Decision::InvalidLoadout, "the barracks alone cannot grant sword research to a spear player");
 }
 
+void VerifyResearchEffect(Technology upgrade, const UnitBonuses& bonus)
+{
+    switch (upgrade)
+    {
+    case Technology::SwordArmor:
+        Require(bonus.ApplyArmor(7) == 6, "sword armor reduces an incoming hit");
+        break;
+    case Technology::SpearMountedDamage:
+        Require(bonus.ApplyAttackDamage(48, true) == 60 &&
+            bonus.ApplyAttackDamage(20, false) == 20 && bonus.ApplyAttackDamage(19, false) == 19,
+            "spear research improves mounted damage only, not infantry or building damage");
+        break;
+    case Technology::ArcherDamage:
+        Require(bonus.ApplyAttackDamage(18, false) == 22 && bonus.ApplyAttackDamage(14, false) == 18 &&
+            bonus.ApplyAttackDamage(18, true) == 22, "archer research increases ordinary hit damage");
+        break;
+    case Technology::KnightSpeed:
+        Require(std::abs(bonus.ApplyMoveSpeed(710) - 816.5) < 0.0001, "knight research improves world speed");
+        break;
+    case Technology::RamArmor:
+        Require(bonus.ApplyArmor(18) == 14 && bonus.ApplyArmor(2) == 1, "ram armor cannot make a hit harmless");
+        break;
+    case Technology::GuardEscort:
+        Require(UnitBonuses{}.RedirectedDamage(18, 8) == 8 && bonus.RedirectedDamage(18, 8) == 12 &&
+            bonus.RedirectedDamage(14, 8) == 11 && bonus.RedirectedDamage(3, 8) == 2 &&
+            bonus.RedirectedDamage(1, 8) == 0, "upgraded guard absorbs more without consuming a whole hit");
+        break;
+    default:
+        Require(false, "unhandled military research effect");
+    }
+}
+
+void PerTroopResearch()
+{
+    struct ResearchCase
+    {
+        std::size_t Slot;
+        UnitType Troop;
+        Technology Upgrade;
+        UnitBonuses Expected;
+    };
+    constexpr std::array cases{
+        ResearchCase{0, UnitType::Swordsman, Technology::SwordArmor, {.Armor = 1}},
+        ResearchCase{0, UnitType::Spearman, Technology::SpearMountedDamage, {.MountedDamage = 12}},
+        ResearchCase{1, UnitType::Archer, Technology::ArcherDamage, {.AttackDamage = 4}},
+        ResearchCase{2, UnitType::Knight, Technology::KnightSpeed, {.MoveSpeedPercent = 15}},
+        ResearchCase{3, UnitType::Ram, Technology::RamArmor, {.Armor = 4}},
+        ResearchCase{4, UnitType::Guard, Technology::GuardEscort, {.EscortShare = 4}},
+    };
+    for (const auto& test : cases)
+    {
+        FivePlayerMatch match{test.Troop == UnitType::Spearman ? UnitType::Spearman : UnitType::Swordsman};
+        auto& game = match.Game;
+        const auto player = match.Team[test.Slot];
+        const auto otherSlot = (test.Slot + 1) % match.Team.size();
+        const auto other = match.Team[otherSlot];
+        const auto facility = match.Seats[test.Slot];
+        const auto* spec = catalog::ResearchFor(facility, test.Troop);
+        const auto* carry = catalog::ResearchFor(Facility::MainBase, test.Troop);
+        Require(spec && spec->Type == test.Upgrade && carry && carry->Type == Technology::CarryCapacity &&
+            !catalog::ResearchFor(facility, match.Troops[otherSlot]), "catalog selection is scoped to the locked troop");
+
+        const auto build = game.BeginConstruction(other, match.Farmer(otherSlot), facility);
+        const auto starterStock = game.GetAvailableResources();
+        Require(build.Status == Decision::Accepted &&
+            game.Research(player, build.Building, test.Upgrade) == Decision::InvalidTarget &&
+            game.Research(player, match.MainBase(), test.Upgrade) == Decision::InvalidTarget,
+            "military research needs its own kind of finished building");
+        Advance(game, game.GetBuildings().at(build.Building).ConstructionSeconds);
+        Require(game.Research(player, build.Building, Technology::None) == Decision::InvalidTarget &&
+            game.Research(player, build.Building, test.Upgrade) == Decision::InsufficientResources &&
+            game.GetAvailableResources() == starterStock && !game.GetBuildings().at(build.Building).Research,
+            "unknown upgrades are invalid and research cannot use starter reserves");
+
+        Require(game.DeliverToMainBase({1'000, 1'000, 1'000}), "fund research");
+        const auto funded = game.GetAvailableResources();
+        Require(game.Research(other, build.Building, test.Upgrade) == Decision::InvalidLoadout &&
+            game.Disconnect(player) && game.Research(player, build.Building, test.Upgrade) == Decision::PlayerUnavailable &&
+            game.Reconnect(player), "even a funded facility requires the correct connected seat");
+        if (facility == Facility::Barracks)
+        {
+            const auto wrong = test.Upgrade == Technology::SwordArmor
+                ? Technology::SpearMountedDamage : Technology::SwordArmor;
+            Require(game.Research(player, build.Building, wrong) == Decision::InvalidLoadout,
+                "each Barracks variant rejects the other variant's research");
+        }
+        Require(game.GetAvailableResources() == funded && !game.GetBuildings().at(build.Building).Research,
+            "denied orders spend nothing and leave no job");
+
+        const auto spare = match.Build(otherSlot, facility);
+        const auto teammateFacility = match.Build(test.Slot, match.Seats[otherSlot]);
+        const auto train = [&](std::size_t slot, EntityId building)
+        {
+            Require(game.Train(match.Team[slot], building, match.Troops[slot]) == Decision::Accepted,
+                "train a unit for research coverage");
+            Advance(game, game.GetBuildings().at(building).Training->Seconds);
+            return FindTroop(game, match.Team[slot], match.Troops[slot]);
+        };
+        const auto existing = train(test.Slot, spare);
+        const auto teammate = train(otherSlot, teammateFacility);
+        const auto before = game.GetAvailableResources();
+        const auto oncePaid = Resources{
+            before.Food - spec->Cost.Food, before.Wood - spec->Cost.Wood, before.Gold - spec->Cost.Gold};
+        Require(existing != 0 && teammate != 0 &&
+            game.Research(player, build.Building, test.Upgrade) == Decision::Accepted,
+            "troop owner can research at a team facility");
+        const auto& job = game.GetBuildings().at(build.Building).Research;
+        Require(job && job->Seconds == spec->Seconds && game.GetAvailableResources() == oncePaid,
+            "research uses exactly the catalog cost and time");
+        Require(game.Research(player, spare, test.Upgrade) == Decision::ResearchInProgress &&
+            game.Research(player, build.Building, test.Upgrade) == Decision::ResearchInProgress &&
+            game.GetAvailableResources() == oncePaid, "in-progress duplicate cannot queue or spend at any building");
+
+        Advance(game, spec->Seconds - 1);
+        Require(game.GetUnitBonuses(existing) == UnitBonuses{} &&
+            game.ReportFriendlyBuildingDestroyed(build.Building) && game.GetAvailableResources() == oncePaid,
+            "destroying the facility cancels unfinished research without a refund");
+        Advance(game, 1);
+        Require(!game.GetPlayers().at(player).Research.contains(test.Upgrade) &&
+            game.GetUnitBonuses(existing) == UnitBonuses{} &&
+            game.Research(player, spare, test.Upgrade) == Decision::Accepted, "cancellation releases the retry");
+        Advance(game, spec->Seconds);
+        Require(game.GetUnitBonuses(existing) == test.Expected && game.GetUnitBonuses(teammate) == UnitBonuses{} &&
+            game.GetUnitBonuses(match.Farmer(test.Slot)) == UnitBonuses{}, "completion upgrades only the owner's troop");
+        VerifyResearchEffect(test.Upgrade, game.GetUnitBonuses(existing));
+
+        Require(game.ReportFriendlyBuildingDestroyed(spare), "remove the completed tech's building");
+        const auto rebuilt = match.Build(otherSlot, facility);
+        const auto afterRebuild = game.GetAvailableResources();
+        Require(game.Research(player, rebuilt, test.Upgrade) == Decision::AlreadyResearched &&
+            game.GetAvailableResources() == afterRebuild && game.GetUnitBonuses(existing) == test.Expected,
+            "completed research outlives the building and cannot be purchased again");
+        const auto later = train(test.Slot, rebuilt);
+        Require(later > existing && game.GetUnitBonuses(later) == test.Expected, "later units inherit the upgrade");
+
+        Require(game.Research(other, match.MainBase(), carry->Type) == Decision::Accepted, "queue team research");
+        Advance(game, carry->Seconds);
+        Require(game.GetTeamResearch().contains(carry->Type) && game.FarmerCarryCapacity() == 15,
+            "military research does not interfere with team economy");
+        const auto* teammateSpec = catalog::ResearchFor(match.Seats[otherSlot], match.Troops[otherSlot]);
+        Require(teammateSpec && game.Research(other, teammateFacility, teammateSpec->Type) == Decision::Accepted &&
+            game.ReportEnemyBaseDestroyed() && game.ResetRound() &&
+            game.GetPlayers().at(player).Research.empty() && game.GetTeamResearch().empty() &&
+            game.GetBuildings().empty() && game.GetUnitBonuses(later) == UnitBonuses{} &&
+            game.FarmerCarryCapacity() == 10, "round reset discards active jobs and completed personal and team tech");
+
+        match.StartRound();
+        const auto newFacility = match.Build(otherSlot, facility);
+        const auto newTroop = train(test.Slot, newFacility);
+        Require(newTroop > later && game.GetUnitBonuses(newTroop) == UnitBonuses{} && game.FarmerCarryCapacity() == 10 &&
+            game.DeliverToMainBase({100, 100, 100}) &&
+            game.Research(player, newFacility, test.Upgrade) == Decision::Accepted, "next round starts unupgraded");
+    }
+}
+
 void PopulationAndCancellation()
 {
     FivePlayerMatch match;
@@ -379,6 +545,7 @@ constexpr std::array Scenarios{
     Scenario{"five_seat_starter", FiveSeatStarter},
     Scenario{"shared_spending", SharedSpending},
     Scenario{"research_scopes", ResearchScopes},
+    Scenario{"per_troop_research", PerTroopResearch},
     Scenario{"population_and_cancellation", PopulationAndCancellation},
     Scenario{"farmer_and_disconnect", FarmerAndDisconnect},
     Scenario{"match_outcome", MatchOutcome},

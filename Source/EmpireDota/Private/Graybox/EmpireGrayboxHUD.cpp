@@ -7,6 +7,7 @@
 #include "Graybox/EmpireGrayboxController.h"
 #include "Graybox/EmpireGrayboxPiece.h"
 #include "Graybox/GrayboxMap.h"
+#include "Graybox/GrayboxResearchUI.h"
 #include "Room/EmpireRoomSubsystem.h"
 
 namespace
@@ -197,6 +198,7 @@ void AEmpireGrayboxHUD::DrawMatch(const AEmpireGrayboxController& Player, const 
     else
     {
         FString Detail = TEXT("No selection");
+        FString ResearchDetail = ResearchPrompt;
         if (const auto* Selected = Player.Selection.Num() == 1 ? Player.Selection[0].Get() : nullptr)
         {
             const auto& State = Selected->GetPiece();
@@ -227,8 +229,10 @@ void AEmpireGrayboxHUD::DrawMatch(const AEmpireGrayboxController& Player, const 
                 }
                 if (Building->ResearchSeconds > 0)
                 {
-                    Detail += FString::Printf(TEXT("   Research: %ds"), Building->ResearchSeconds);
+                    Detail += FString::Printf(TEXT("   %s: %ds"),
+                        *ResearchName(Building->Research), Building->ResearchSeconds);
                 }
+                ResearchDetail = ResearchHint(State, *Building, Player.GetLocalPlayerView(), View);
             }
         }
         else if (Player.Selection.Num() > 1)
@@ -236,7 +240,7 @@ void AEmpireGrayboxHUD::DrawMatch(const AEmpireGrayboxController& Player, const 
             Detail = FString::Printf(TEXT("%d units selected"), Player.Selection.Num());
         }
         DrawText(Detail, Good, 16, Bottom + 6, nullptr, 1.16f);
-        DrawText(TEXT("F farmer   G army   B build   T train at selected facility   U research at selected building"),
+        DrawText(FString::Printf(TEXT("F farmer   G army   B build   T train   |   %s"), *ResearchDetail),
             Muted, 16, Bottom + 29);
     }
     const auto* Me = Player.GetLocalPlayerView();

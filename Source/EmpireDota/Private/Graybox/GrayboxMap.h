@@ -81,6 +81,12 @@ inline FUnitStyle UnitStyle(EEmpireUnitType Type)
     }
 }
 
+inline bool IsMountedUnit(const FEmpirePieceState& State)
+{
+    return (State.Kind == EEmpirePieceKind::EnemyUnit && State.EnemyRole == EEmpireEnemyRole::Cavalry) ||
+        (State.Kind == EEmpirePieceKind::FriendlyUnit && State.Unit == EEmpireUnitType::Knight);
+}
+
 inline FUnitStyle CombatStyle(const FEmpirePieceState& State)
 {
     switch (State.EnemyRole)
@@ -109,8 +115,7 @@ inline int32 AttackDamage(const FEmpirePieceState& Attacker, const FEmpirePieceS
     {
         return Style.BuildingDamage;
     }
-    const bool bCounter = Attacker.Unit == EEmpireUnitType::Spearman &&
-        (Defender.EnemyRole == EEmpireEnemyRole::Cavalry || Defender.Unit == EEmpireUnitType::Knight);
+    const bool bCounter = Attacker.Unit == EEmpireUnitType::Spearman && IsMountedUnit(Defender);
     return Style.Damage + (bCounter ? 28 : 0);
 }
 

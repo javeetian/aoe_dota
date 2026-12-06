@@ -29,6 +29,11 @@ EMPIRE_MATCH_VALUE(EEmpireUnitType, UnitType, Guard);
 EMPIRE_MATCH_VALUE(EEmpireTechnology, Technology, None);
 EMPIRE_MATCH_VALUE(EEmpireTechnology, Technology, CarryCapacity);
 EMPIRE_MATCH_VALUE(EEmpireTechnology, Technology, SwordArmor);
+EMPIRE_MATCH_VALUE(EEmpireTechnology, Technology, SpearMountedDamage);
+EMPIRE_MATCH_VALUE(EEmpireTechnology, Technology, ArcherDamage);
+EMPIRE_MATCH_VALUE(EEmpireTechnology, Technology, KnightSpeed);
+EMPIRE_MATCH_VALUE(EEmpireTechnology, Technology, RamArmor);
+EMPIRE_MATCH_VALUE(EEmpireTechnology, Technology, GuardEscort);
 EMPIRE_MATCH_VALUE(EEmpireMatchPhase, Phase, Lobby);
 EMPIRE_MATCH_VALUE(EEmpireMatchPhase, Phase, InProgress);
 EMPIRE_MATCH_VALUE(EEmpireMatchPhase, Phase, Victory);
@@ -226,6 +231,11 @@ bool AEmpireGameMode::CanCommandUnit(const AEmpirePlayerController* Player, int3
     return Rules.CanCommand(FindPlayerId(Player), UnitId);
 }
 
+RulesCore::UnitBonuses AEmpireGameMode::GetUnitBonuses(int32 UnitId) const
+{
+    return HasAuthority() ? Rules.GetUnitBonuses(UnitId) : RulesCore::UnitBonuses{};
+}
+
 bool AEmpireGameMode::ReportResourceDelivered(const FEmpireResources& Cargo)
 {
     if (!HasAuthority() || !Rules.DeliverToMainBase({Cargo.Food, Cargo.Wood, Cargo.Gold}))
@@ -295,6 +305,10 @@ void AEmpireGameMode::PublishSnapshot()
     Snapshot.Available = MakeResourceView(Rules.GetAvailableResources());
     Snapshot.StarterReserve = MakeResourceView(Rules.GetStarterReserve());
     Snapshot.FarmerCarryCapacity = Rules.FarmerCarryCapacity();
+    for (const auto Upgrade : Rules.GetTeamResearch())
+    {
+        Snapshot.CompletedTeamResearch.Add(static_cast<EEmpireTechnology>(Upgrade));
+    }
 
     Snapshot.Players.Reserve(static_cast<int32>(Rules.GetPlayers().size()));
     for (const auto& [Id, Player] : Rules.GetPlayers())

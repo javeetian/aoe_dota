@@ -11,6 +11,7 @@
 #include "Graybox/EmpireGrayboxGameMode.h"
 #include "Graybox/EmpireGrayboxPiece.h"
 #include "Graybox/GrayboxMap.h"
+#include "Graybox/GrayboxResearchUI.h"
 #include "Room/EmpireRoomSubsystem.h"
 
 namespace
@@ -94,8 +95,7 @@ void AEmpireGrayboxController::SetupInputComponent()
     InputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &AEmpireGrayboxController::FocusTeamSignal);
     InputComponent->BindKey(EKeys::Enter, IE_Pressed, this, &AEmpireGrayboxController::ToggleReady);
     InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AEmpireGrayboxController::ToggleRoomMenu);
-    InputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AEmpireGrayboxController::ZoomIn);
-    InputComponent->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AEmpireGrayboxController::ZoomOut);
+    InputComponent->BindAxisKey(EKeys::MouseWheelAxis, this, &AEmpireGrayboxController::ZoomWheel);
     InputComponent->BindAxisKey(EKeys::MouseX, this, &AEmpireGrayboxController::LookDirectX);
     InputComponent->BindAxisKey(EKeys::MouseY, this, &AEmpireGrayboxController::LookDirectY);
     for (const FKey& Key : NumberKeys)
@@ -163,6 +163,22 @@ void AEmpireGrayboxController::CalcCamera(float, FMinimalViewInfo& OutResult)
     OutResult.Rotation = FRotator(-61, -90, 0);
     OutResult.Location = Focus - OutResult.Rotation.Vector() * CameraDistance;
     OutResult.FOV = 60.0f;
+}
+
+void AEmpireGrayboxController::ZoomWheel(float Delta)
+{
+    if (FMath::IsNearlyZero(Delta) || !IsInMatch())
+    {
+        return;
+    }
+    // Windows can coalesce multiple physical detents before a frame.
+    const int32 Steps = FMath::Clamp(FMath::RoundToInt(FMath::Abs(Delta)), 1, 16);
+    for (int32 Index = 0; Index < Steps; ++Index)
+    {
+        const bool bWasDirect = bDirectView;
+        if (Delta > 0) { ZoomIn(); } else { ZoomOut(); }
+        if (bDirectView != bWasDirect) { break; }
+    }
 }
 
 void AEmpireGrayboxController::ZoomIn()
@@ -549,21 +565,17 @@ void AEmpireGrayboxController::Research()
     {
         return;
     }
-    FEmpireCommand Order;
-    Order.Kind = EEmpireCommandKind::Research;
-    if (Piece && Piece->GetPiece().Kind == EEmpirePieceKind::FriendlyBase)
+    const auto* Upgrade = Piece ? EmpireGraybox::ResearchForSelection(Piece->GetPiece(), Me->Troop) : nullptr;
+    if (!Upgrade)
     {
-        Order.Upgrade = EEmpireTechnology::CarryCapacity;
-    }
-    else if (Piece && Piece->GetPiece().Facility == EEmpireFacility::Barracks && Me->Troop == EEmpireUnitType::Swordsman)
-    {
-        Order.Upgrade = EEmpireTechnology::SwordArmor;
-    }
-    else
-    {
-        ShowFeedback(TEXT("Select the Main Base or your swordsman's Barracks to research."), true);
+        ShowFeedback(FString::Printf(TEXT("Select the Main Base or a %s to research."),
+            EmpireGraybox::FacilityName(Me->Seat)), true);
         return;
     }
+
+    FEmpireCommand Order;
+    Order.Kind = EEmpireCommandKind::Research;
+    Order.Upgrade = static_cast<EEmpireTechnology>(Upgrade->Type);
     Order.BuildingId = Piece->GetPiece().RuleId;
     ServerSubmitCommand(Order);
 }

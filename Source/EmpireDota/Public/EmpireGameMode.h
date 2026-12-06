@@ -52,6 +52,9 @@ public:
         EEmpireCommandResult& Result);
     AEmpirePlayerController* FindConnectedController(int32 PlayerId) const;
 
+    // Live bonuses for server simulation; the snapshot is for presentation.
+    empire::rules::UnitBonuses GetUnitBonuses(int32 UnitId) const;
+
 protected:
     // A rules-only map can override this to one or two for local iteration.
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Empire Dota", meta = (ClampMin = "1", ClampMax = "5"))
