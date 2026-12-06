@@ -3,14 +3,17 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
 #include "EmpireGameMode.h"
 #include "EmpireGameState.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Graybox/EmpireGrayboxController.h"
 #include "Graybox/EmpireGrayboxGameMode.h"
+#include "Graybox/EmpireGrayboxVisuals.h"
 #include "Graybox/GrayboxMap.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/App.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -53,6 +56,10 @@ AEmpireGrayboxArena::AEmpireGrayboxArena()
     Sun->SetRelativeRotation(FRotator(-60, -35, 0));
     Sun->SetIntensity(4.0f);
     Sun->SetForwardShadingPriority(1);
+    Sun->SetAtmosphereSunLight(true);
+
+    auto* Atmosphere = CreateDefaultSubobject<USkyAtmosphereComponent>(TEXT("Daylight"));
+    Atmosphere->SetupAttachment(GetRootComponent());
 
     auto* Fill = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("FillLight"));
     Fill->SetupAttachment(GetRootComponent());
@@ -92,6 +99,10 @@ void AEmpireGrayboxArena::DestroyBoard()
 void AEmpireGrayboxArena::BuildScenery()
 {
     using namespace EmpireGraybox;
+    if (!FApp::CanEverRender() || IsNetMode(NM_DedicatedServer))
+    {
+        return;
+    }
     const FVector Scale((2 * HalfWidth + 1) * CellSize / 100.0,
         (2 * HalfHeight + 1) * CellSize / 100.0, 0.30);
     Ground->AddInstance(FTransform(FQuat::Identity, FVector(0, 0, -15), Scale));
@@ -113,6 +124,7 @@ void AEmpireGrayboxArena::BuildScenery()
         auto* Rock = UMaterialInstanceDynamic::Create(BasicMaterial, this);
         Rock->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.16f, 0.22f, 0.29f));
         Ridge->SetMaterial(0, Rock);
+        EmpireGrayboxVisuals::AddTerrainDressing(*Ground, *BasicMaterial);
     }
 }
 

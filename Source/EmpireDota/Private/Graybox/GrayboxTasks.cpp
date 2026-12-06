@@ -209,6 +209,7 @@ EEmpireCommandResult AEmpireGrayboxArena::Strike(AEmpireGrayboxPiece& Piece, FAg
     {
         return Busy;
     }
+    Piece.MulticastPlayAttackCue(Target.GetActorLocation());
     Damage(Target, AttackDamage(Attacker, Defender), Style.Reach > 1);
     Agent.AttackCooldown = Style.AttackInterval;
     return Accepted;

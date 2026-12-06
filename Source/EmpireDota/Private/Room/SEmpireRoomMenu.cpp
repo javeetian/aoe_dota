@@ -296,7 +296,7 @@ TSharedRef<SWidget> SEmpireRoomMenu::RoomPage()
     {
         const auto* View = Snapshot();
         return FText::FromString(FString::Printf(TEXT("%s / Round %d"),
-            View && View->RequiredPlayers == 1 ? TEXT("Solo training") : TEXT("LAN room"), View ? View->RoundNumber : 1));
+            View && View->RequiredPlayers == 1 ? TEXT("Stonepass Training") : TEXT("Stonepass LAN"), View ? View->RoundNumber : 1));
     }), DynamicText([this]()
     {
         const auto* View = Snapshot();

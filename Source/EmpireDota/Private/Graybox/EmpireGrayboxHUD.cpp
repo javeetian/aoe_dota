@@ -117,7 +117,7 @@ void AEmpireGrayboxHUD::DrawLobby(const AEmpireGrayboxController& Player, const 
     DrawRect(Panel, (Canvas->ClipX - Width) * 0.5f, Top, Width, 284);
     DrawRect(Accent, (Canvas->ClipX - Width) * 0.5f, Top, Width, 3.0f);
     DrawCentered(TEXT("EMPIRE DOTA"), Top + 19, FLinearColor::White, 2.2f);
-    DrawCentered(View.RequiredPlayers == 1 ? TEXT("SOLO GRAYBOX") : TEXT("CO-OP GRAYBOX"), Top + 61, Accent, 1.05f);
+    DrawCentered(View.RequiredPlayers == 1 ? TEXT("STONEPASS / TRAINING") : TEXT("STONEPASS / CO-OP"), Top + 61, Accent, 1.05f);
     DrawCentered(TEXT("1 Swordsman / 2 Spearman (one Barracks seat)    3 Archer"), Top + 95, Muted, 1.1f);
     DrawCentered(TEXT("4 Knight    5 Ram    6 Guard"), Top + 117, Muted, 1.1f);
     DrawCentered(TEXT("Press a number to choose. Enter toggles ready."), Top + 148, FLinearColor::White, 1.1f);

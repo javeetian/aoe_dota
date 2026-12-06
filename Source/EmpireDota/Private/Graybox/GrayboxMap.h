@@ -96,9 +96,9 @@ inline double EyeHeight(EEmpireUnitType Type)
 {
     switch (Type)
     {
-    case EEmpireUnitType::Knight: return 175.0;
-    case EEmpireUnitType::Ram: return 136.0;
-    default: return 104.0;
+    case EEmpireUnitType::Knight: return 111.0;
+    case EEmpireUnitType::Ram: return 84.0;
+    default: return 85.0;
     }
 }
 
