@@ -299,6 +299,56 @@ void MatchOutcome()
         "losing the main base ends the match");
 }
 
+void RoomRejoinAndRematch()
+{
+    MatchRules game{2};
+    const auto host = game.Connect();
+    const auto guest = game.Connect();
+    Require(game.ChooseLoadout(host, Facility::Barracks, UnitType::Swordsman) == Decision::Accepted &&
+        game.ChooseLoadout(guest, Facility::ArcheryRange, UnitType::Archer) == Decision::Accepted &&
+        game.SetReady(guest, true) == Decision::Accepted, "select and ready distinct military seats");
+    Require(game.Disconnect(guest, true) && game.Connect() == 0 &&
+        game.SetReady(host, true) == Decision::Accepted && game.GetPhase() == Phase::Lobby,
+        "a reservation keeps the slot but does not ready an absent player");
+    Require(game.SetReady(guest, true) == Decision::PlayerUnavailable && game.Reconnect(guest) &&
+        !game.Reconnect(guest) && !game.GetPlayers().at(guest).Ready &&
+        game.GetPlayers().at(guest).Troop == UnitType::Archer, "only an offline seat can be reclaimed");
+    Require(game.SetReady(guest, true) == Decision::Accepted && game.GetPhase() == Phase::InProgress &&
+        !game.ResetRound() && !game.ReleaseLobbyReservations(), "start once all seats are back and ready");
+
+    const auto farmer = game.GetPlayers().at(guest).Farmer;
+    const auto base = game.GetBuildings().begin()->first;
+    Require(game.Disconnect(guest, true) &&
+        game.BeginConstruction(guest, farmer, Facility::ArcheryRange).Status == Decision::PlayerUnavailable &&
+        game.BeginOrderedConstruction(host, farmer, Facility::ArcheryRange).Status == Decision::NotOwned,
+        "offline construction must have been accepted from the actual owner");
+    const auto build = game.BeginOrderedConstruction(guest, farmer, Facility::ArcheryRange);
+    Require(build.Status == Decision::Accepted, "accepted construction survives disconnect on the way to the plot");
+    Advance(game, game.GetBuildings().at(build.Building).ConstructionSeconds);
+    Require(game.Reconnect(guest) && game.CanCommand(guest, farmer) && !game.CanCommand(host, farmer) &&
+        game.Train(guest, build.Building, UnitType::Archer) == Decision::Accepted &&
+        game.Disconnect(guest), "rejoin restores control and pending production can continue offline");
+    Advance(game, game.GetBuildings().at(build.Building).Training->Seconds);
+    const auto troop = FindTroop(game, guest, UnitType::Archer);
+    Require(troop > build.Building && game.ReportEnemyBaseDestroyed() && game.Reconnect(guest) && game.ResetRound(),
+        "a returning player can reclaim the result and stay through reset");
+    Require(game.GetPlayers().size() == 2 && game.GetPlayers().at(guest).Troop == UnitType::None &&
+        !game.GetPlayers().at(host).Ready && !game.GetPlayers().at(guest).StarterTroopSpent &&
+        game.GetUnits().empty() && game.GetBuildings().empty() && game.GetAvailableResources() == Resources{} &&
+        game.GetElapsedSeconds() == 0, "round reset keeps identity but clears the prior round");
+    Require(game.ChooseLoadout(host, Facility::Castle, UnitType::Guard) == Decision::Accepted &&
+        game.ChooseLoadout(guest, Facility::Stable, UnitType::Knight) == Decision::Accepted &&
+        game.SetReady(guest, true) == Decision::Accepted && game.SetReady(host, true) == Decision::Accepted &&
+        game.GetPlayers().at(guest).Farmer > troop && game.GetBuildings().begin()->first > base &&
+        !game.CanCommand(guest, farmer), "second round uses new unit and building IDs");
+
+    Require(game.Disconnect(guest, true) && game.ReportFriendlyBuildingDestroyed(game.GetBuildings().begin()->first) &&
+        game.ResetRound() && !game.Reconnect(guest), "reset frees seats that did not return");
+    const auto replacement = game.Connect();
+    Require(replacement > guest && game.Disconnect(replacement, true) && game.ReleaseLobbyReservations() &&
+        !game.Reconnect(replacement) && game.Connect() > replacement, "released reservations cannot reuse a player ID");
+}
+
 void SoloRulesLoop()
 {
     MatchRules game{1};
@@ -332,6 +382,7 @@ constexpr std::array Scenarios{
     Scenario{"population_and_cancellation", PopulationAndCancellation},
     Scenario{"farmer_and_disconnect", FarmerAndDisconnect},
     Scenario{"match_outcome", MatchOutcome},
+    Scenario{"room_rejoin_and_rematch", RoomRejoinAndRematch},
     Scenario{"solo_rules_loop", SoloRulesLoop},
 };
 }

@@ -18,6 +18,9 @@ public:
     AEmpireGrayboxArena* GetArena() const { return Arena; }
     bool UsesFiveSeatScenario() const { return bFiveSeatScenario; }
 
+protected:
+    bool RebuildWorldForRound() override;
+
 private:
     UPROPERTY() TObjectPtr<AEmpireGrayboxArena> Arena;
     bool bFiveSeatScenario = false;

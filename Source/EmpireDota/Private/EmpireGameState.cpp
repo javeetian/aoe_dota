@@ -21,6 +21,15 @@ void AEmpireGameState::PublishFromAuthority(FEmpireMatchSnapshot NextSnapshot)
     OnRep_Snapshot();
 }
 
+void AEmpireGameState::ClearTeamSignalsFromAuthority()
+{
+    if (HasAuthority())
+    {
+        TeamSignals.Reset();
+        ForceNetUpdate();
+    }
+}
+
 void AEmpireGameState::PublishTeamSignalFromAuthority(
     EEmpireTeamSignalKind Kind, int32 SenderId, const FVector& Location, int32 LifetimeSeconds)
 {

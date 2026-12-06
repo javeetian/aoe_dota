@@ -6,6 +6,7 @@
 #include "EmpireGameMode.h"
 #include "EmpireGameState.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Graybox/EmpireGrayboxController.h"
 #include "Graybox/EmpireGrayboxGameMode.h"
 #include "Graybox/GrayboxMap.h"
@@ -72,6 +73,20 @@ void AEmpireGrayboxArena::BeginPlay()
         bFiveSeatScenario = Mode && Mode->UsesFiveSeatScenario();
         SpawnBoardActors();
     }
+}
+
+void AEmpireGrayboxArena::DestroyBoard()
+{
+    check(HasAuthority());
+    SetActorTickEnabled(false);
+    for (TActorIterator<AEmpireGrayboxPiece> It(GetWorld()); It; ++It)
+    {
+        if (It->GetOwner() == this)
+        {
+            It->Destroy();
+        }
+    }
+    Destroy();
 }
 
 void AEmpireGrayboxArena::BuildScenery()
@@ -384,7 +399,6 @@ EEmpireCommandResult AEmpireGrayboxArena::IssueOrder(AEmpireGrayboxController& P
 
         Agent->Action = Order.Action;
         Agent->Target = Order.Action == EEmpireWorldAction::Move ? nullptr : Target;
-        Agent->Issuer = &Player;
         Agent->Destination = Order.Destination;
         Agent->BuildType = Order.Facility;
         Agent->WorkTime = 0;

@@ -4,12 +4,14 @@
 #include "Components/InputComponent.h"
 #include "EmpireGameState.h"
 #include "Engine/EngineTypes.h"
+#include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Graybox/EmpireGrayboxArena.h"
 #include "Graybox/EmpireGrayboxGameMode.h"
 #include "Graybox/EmpireGrayboxPiece.h"
 #include "Graybox/GrayboxMap.h"
+#include "Room/EmpireRoomSubsystem.h"
 
 namespace
 {
@@ -64,6 +66,10 @@ void AEmpireGrayboxController::BeginPlay()
         SetViewTarget(this);
         ApplyPointerMode();
         OnCommandResolved.AddDynamic(this, &AEmpireGrayboxController::OnRuleCommandResolved);
+        if (auto* Room = GetGameInstance()->GetSubsystem<UEmpireRoomSubsystem>())
+        {
+            Room->AttachPresentation(*this);
+        }
     }
 }
 
@@ -87,9 +93,9 @@ void AEmpireGrayboxController::SetupInputComponent()
     InputComponent->BindKey(EKeys::R, IE_Pressed, this, &AEmpireGrayboxController::MarkRally);
     InputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &AEmpireGrayboxController::FocusTeamSignal);
     InputComponent->BindKey(EKeys::Enter, IE_Pressed, this, &AEmpireGrayboxController::ToggleReady);
+    InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AEmpireGrayboxController::ToggleRoomMenu);
     InputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AEmpireGrayboxController::ZoomIn);
     InputComponent->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AEmpireGrayboxController::ZoomOut);
-    InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AEmpireGrayboxController::ExitDirectView);
     InputComponent->BindAxisKey(EKeys::MouseX, this, &AEmpireGrayboxController::LookDirectX);
     InputComponent->BindAxisKey(EKeys::MouseY, this, &AEmpireGrayboxController::LookDirectY);
     for (const FKey& Key : NumberKeys)
@@ -103,6 +109,28 @@ void AEmpireGrayboxController::PlayerTick(float DeltaSeconds)
     Super::PlayerTick(DeltaSeconds);
     if (!IsLocalController())
     {
+        return;
+    }
+
+    auto* Room = GetGameInstance()->GetSubsystem<UEmpireRoomSubsystem>();
+    if (const auto* View = GetSnapshot(); View && PresentedRound != View->RoundNumber)
+    {
+        PresentedRound = View->RoundNumber;
+        ExitDirectView();
+        Selection.Reset();
+        BuildChoice = EEmpireFacility::None;
+        bDragging = false;
+        Focus = FVector(-1390, 0, 0);
+        CameraDistance = 2350.0f;
+        Feedback.Reset();
+        if (Room)
+        {
+            Room->DismissMatchMenu();
+        }
+    }
+    if (Room && Room->IsMatchMenuOpen(*this))
+    {
+        ExitDirectView();
         return;
     }
 
@@ -209,7 +237,8 @@ const FEmpireTeamSignal* AEmpireGrayboxController::GetPriorityTeamSignal() const
 bool AEmpireGrayboxController::IsInMatch() const
 {
     const auto* View = GetSnapshot();
-    return View && View->Phase == EEmpireMatchPhase::InProgress;
+    const auto* Room = GetGameInstance()->GetSubsystem<UEmpireRoomSubsystem>();
+    return View && View->Phase == EEmpireMatchPhase::InProgress && !(Room && Room->IsMatchMenuOpen(*this));
 }
 
 AEmpireGrayboxPiece* AEmpireGrayboxController::PieceUnderCursor() const
@@ -443,7 +472,7 @@ void AEmpireGrayboxController::NumberPressed(FKey Key)
         if (Key == NumberKeys[Index])
         {
             const auto* View = GetSnapshot();
-            if (View && View->Phase == EEmpireMatchPhase::Lobby)
+            if (View && !View->bFrontMenu && View->Phase == EEmpireMatchPhase::Lobby)
             {
                 FEmpireCommand Order;
                 Order.Kind = EEmpireCommandKind::ChooseLoadout;
@@ -470,6 +499,25 @@ void AEmpireGrayboxController::ToggleReady()
         Order.Kind = EEmpireCommandKind::SetReady;
         Order.bReady = !Me->bReady;
         ServerSubmitCommand(Order);
+    }
+    else if (HasAuthority() && View &&
+        (View->Phase == EEmpireMatchPhase::Victory || View->Phase == EEmpireMatchPhase::Defeat))
+    {
+        ServerReturnToRoom(View->RoundNumber);
+    }
+}
+
+void AEmpireGrayboxController::ToggleRoomMenu()
+{
+    if (bDirectView)
+    {
+        ExitDirectView();
+        return;
+    }
+    if (auto* Room = GetGameInstance()->GetSubsystem<UEmpireRoomSubsystem>(); Room && Room->HasPresentation(*this))
+    {
+        bDragging = false;
+        Room->ToggleMatchMenu();
     }
 }
 
@@ -622,4 +670,9 @@ void AEmpireGrayboxController::ShowFeedback(FString Message, bool bError)
     Feedback = MoveTemp(Message);
     FeedbackUntil = GetWorld()->GetRealTimeSeconds() + 4.0;
     bFeedbackError = bError;
+}
+
+FString AEmpireGrayboxController::GetRoomFeedback() const
+{
+    return FeedbackUntil > GetWorld()->GetRealTimeSeconds() ? Feedback : FString();
 }

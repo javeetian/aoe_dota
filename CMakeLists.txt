@@ -31,6 +31,7 @@ if(BUILD_TESTING)
         population_and_cancellation
         farmer_and_disconnect
         match_outcome
+        room_rejoin_and_rematch
         solo_rules_loop
     )
         add_test(NAME ${scenario} COMMAND EmpireDotaRulesTests ${scenario})

@@ -2,13 +2,13 @@
 
 ## 开一局
 
-在仓库根目录用 Windows PowerShell 执行：
+在仓库根目录用 Windows PowerShell 执行，打开主菜单：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Prototype.ps1 Play
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Prototype.ps1 Menu
 ```
 
-使用已安装的 UE 5.8，启动 1280×800 的独立游戏窗口。首次没有编辑器模块时，脚本会先编译。UE 安装在自定义路径时，用 `-EngineRoot 'D:\Epic Games\UE_5.8'`，也可设 `UE_ROOT`。也可以直接打开 `EmpireDota.uproject`，点击编辑器三角形 **Play**；编辑状态中的 `Entry` 是空图，场景在运行时生成。
+使用已安装的 UE 5.8，启动 1280×800 的独立游戏窗口。主菜单可以开房、按地址加入、单人训练、重连和设置显示。`Play` 直接进入单人房；编辑器三角形 **Play** 也是快速进房。首次没有编辑器模块时，脚本会先编译。UE 安装在自定义路径时，用 `-EngineRoot 'D:\Epic Games\UE_5.8'`，也可设 `UE_ROOT`。编辑状态中的 `Entry` 是空图，场景在运行时生成。
 
 ### 单人走通一局
 
@@ -18,7 +18,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Prototype.ps1 Play
 4. 施工完成后，选中 `Barracks` 按 `T`，约 14 秒后兵营旁出现剑士。首个剑士也用起步预留。农民施工期间不能接另一项工作，建好后可以继续采集。
 5. 按 `G` 选军队，按住 `D` 把镜头向右移，可用滚轮拉远。右键 `Enemy Outpost` 拆前哨，再右键更右边的 `Enemy Main Base`。敌方主基地归零后出现 `VICTORY`；前哨不是胜负目标，可绕行。
 
-独立试玩窗口关闭后可重新执行 `Play`。此版本没有存档或重赛菜单。
+结算后房主可点 **Return everyone to room** 或按 `Enter`，房间所有连接留在原处，可以重新选兵、准备并开下一局。对局中俯视按 `Esc` 打开退回主菜单的选项，不暂停其他人。重连的凭证保存在本次运行中，详见[房间说明](Room.md)。
 
 ### 键鼠速查
 
@@ -58,7 +58,7 @@ cmake --build .build/rules --config Debug
 ctest --test-dir .build/rules -C Debug --output-on-failure
 ```
 
-3. **重新编译并跑 UE 回归。** 先关闭正在运行的游戏或编辑器，避免 Windows 锁住 DLL。`Test` 会编译 Win64 Development 编辑器，验证单人快速场景，再用真实 PIE 网络连接以加速时钟分别跑五席位剑士、枪兵阵容和双人规则冒烟。按 `.build/ue-tests/<本次运行 ID>/index.json` 判断通过与否；首建、首兵、首波、防守、回补和胜利秒数见报告的 `M1` 条目或 `Saved/Logs/`。脚本操控各客户端，不算五位真人验收。
+3. **重新编译并跑 UE 回归。** 先关闭正在运行的游戏或编辑器，避免 Windows 锁住 DLL。`Test` 验证单人快速场景、五席位剑士及枪兵阵容、双视角、重连重赛和双人规则适配。联机用真实 PIE 网络连接，必要时加速对局钟。按 `.build/ue-tests/<本次运行 ID>/index.json` 判断通过与否；首建、首兵、首波、防守、回补和胜利秒数见报告的 `M1` 条目或 `Saved/Logs/`。脚本操控各客户端，不算五位真人验收。
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Prototype.ps1 Test

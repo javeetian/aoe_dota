@@ -104,12 +104,18 @@ public:
     explicit MatchRules(std::int32_t requiredPlayers = MaxPlayers);
 
     PlayerId Connect();
-    bool Disconnect(PlayerId player);
+    bool Disconnect(PlayerId player, bool reserveLobbySeat = false);
+    // The room adapter authenticates the new connection before using this ID.
+    bool Reconnect(PlayerId player);
+    bool ReleaseLobbyReservations();
+    bool ResetRound();
     Decision ChooseLoadout(PlayerId player, Facility seat, UnitType troop);
     Decision SetReady(PlayerId player, bool ready);
 
     // Called only after the world has validated the construction site.
     ConstructionOrder BeginConstruction(PlayerId player, EntityId farmer, Facility facility);
+    // Arrival of a world order already accepted from the owner while connected.
+    ConstructionOrder BeginOrderedConstruction(PlayerId owner, EntityId farmer, Facility facility);
     Decision Train(PlayerId player, EntityId building, UnitType troop);
     Decision Research(PlayerId player, EntityId building, Technology upgrade);
     bool CanCommand(PlayerId player, EntityId unit) const;

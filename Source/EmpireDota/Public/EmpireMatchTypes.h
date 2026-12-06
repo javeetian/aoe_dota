@@ -116,6 +116,8 @@ struct FEmpireMatchSnapshot
     GENERATED_BODY()
 
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") EEmpireMatchPhase Phase = EEmpireMatchPhase::Lobby;
+    UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") int32 RoundNumber = 1;
+    UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") bool bFrontMenu = false;
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") int32 RequiredPlayers = 5;
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") int32 ElapsedSeconds = 0;
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") FEmpireResources Available;

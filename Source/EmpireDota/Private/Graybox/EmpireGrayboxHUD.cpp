@@ -2,10 +2,12 @@
 
 #include "EmpireGameState.h"
 #include "Engine/Canvas.h"
+#include "Engine/GameInstance.h"
 #include "EngineUtils.h"
 #include "Graybox/EmpireGrayboxController.h"
 #include "Graybox/EmpireGrayboxPiece.h"
 #include "Graybox/GrayboxMap.h"
+#include "Room/EmpireRoomSubsystem.h"
 
 namespace
 {
@@ -60,10 +62,21 @@ void AEmpireGrayboxHUD::DrawHUD()
         DrawCentered(TEXT("Connecting to Empire Dota..."), Canvas->ClipY * 0.5f, FLinearColor::White);
         return;
     }
+    if (View->bFrontMenu)
+    {
+        return;
+    }
+
+    const auto* Room = GetGameInstance()->GetSubsystem<UEmpireRoomSubsystem>();
+    const bool bNativeMenu = Room && Room->HasPresentation(*Player);
 
     switch (View->Phase)
     {
     case EEmpireMatchPhase::Lobby:
+        if (bNativeMenu)
+        {
+            return; // Slate draws the playable lobby, including command feedback.
+        }
         DrawLobby(*Player, *View);
         break;
     case EEmpireMatchPhase::InProgress:
@@ -72,13 +85,18 @@ void AEmpireGrayboxHUD::DrawHUD()
     default:
     {
         DrawMatch(*Player, *View);
+        if (bNativeMenu)
+        {
+            break;
+        }
         const bool bVictory = View->Phase == EEmpireMatchPhase::Victory;
         const float Top = Canvas->ClipY * 0.5f - 76.0f;
         DrawRect(Panel, 0, Top, Canvas->ClipX, 152.0f);
         DrawCentered(bVictory ? TEXT("VICTORY") : TEXT("DEFEAT"), Top + 28, bVictory ? Good : Danger, 2.2f);
         DrawCentered(bVictory ? TEXT("The enemy Main Base was destroyed.") : TEXT("Your Main Base fell."),
             Top + 81, FLinearColor::White, 1.15f);
-        DrawCentered(TEXT("Close and launch again to start a new match."), Top + 112, Muted);
+        DrawCentered(Player->HasAuthority() ? TEXT("Enter returns everyone to the room.")
+            : TEXT("Waiting for the host to return the team to the room."), Top + 112, Muted);
         break;
     }
     }
@@ -226,6 +244,11 @@ void AEmpireGrayboxHUD::DrawMatch(const AEmpireGrayboxController& Player, const 
         ? TEXT("WASD pan   Wheel zoom / direct view   Right-click ally to escort   R rally   Space focus")
         : TEXT("WASD pan   Wheel zoom / direct view   Left select   Right order   R rally   Space focus"),
         Muted, 16, Bottom + 50);
+    if (const auto* Room = GetGameInstance()->GetSubsystem<UEmpireRoomSubsystem>();
+        Room && Room->HasPresentation(Player))
+    {
+        DrawText(TEXT("Esc: menu"), Muted, Canvas->ClipX - 92, Bottom + 7);
+    }
 
     FVector2D End;
     if (Player.bDragging && Player.BuildChoice == EEmpireFacility::None && Player.GetMousePosition(End.X, End.Y))

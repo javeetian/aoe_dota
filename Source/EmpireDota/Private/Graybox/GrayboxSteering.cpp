@@ -46,7 +46,6 @@ void AEmpireGrayboxArena::SteerDirect(AEmpireGrayboxController& Player, int32 Un
     // Taking an actual movement action interrupts only this unit's current tactical task.
     Agent->Action = EEmpireWorldAction::None;
     Agent->Target.Reset();
-    Agent->Issuer.Reset();
     Agent->bHasPath = false;
     Agent->WorkTime = 0.0f;
     Agent->Steering = Direction.GetClampedToMaxSize(1.0);

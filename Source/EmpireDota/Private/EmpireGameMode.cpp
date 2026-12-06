@@ -3,6 +3,7 @@
 #include "EmpireGameState.h"
 #include "EmpirePlayerController.h"
 #include "GameFramework/GameSession.h"
+#include "HAL/PlatformTime.h"
 
 namespace RulesCore = empire::rules;
 
@@ -79,8 +80,24 @@ void AEmpireGameMode::InitGameState()
 void AEmpireGameMode::PostLogin(APlayerController* NewPlayer)
 {
     Super::PostLogin(NewPlayer);
-    if (auto* Player = Cast<AEmpirePlayerController>(NewPlayer))
+    if (auto* Player = Cast<AEmpirePlayerController>(NewPlayer); Player && !bFrontMenu)
     {
+        if (bManagedRoom && !Player->IsLocalController())
+        {
+            if (bRoomClosed || PendingAdmissions.Num() >= RulesCore::MaxPlayers)
+            {
+                RejectRoomAdmission(*Player, bRoomClosed ? EEmpireRoomNotice::HostClosed : EEmpireRoomNotice::Unavailable);
+                return;
+            }
+            PendingAdmissions.Add(Player, FPlatformTime::Seconds() + 10.0);
+            if (!GetWorldTimerManager().IsTimerActive(AdmissionClock))
+            {
+                GetWorldTimerManager().SetTimer(AdmissionClock, this, &AEmpireGameMode::ExpirePendingAdmissions, 0.5f, true);
+            }
+            Player->ClientRequestRoomAdmission();
+            return;
+        }
+
         Player->MatchPlayerId = Rules.Connect();
         if (Player->MatchPlayerId == 0)
         {
@@ -97,10 +114,16 @@ void AEmpireGameMode::PostLogin(APlayerController* NewPlayer)
 
 void AEmpireGameMode::Logout(AController* Exiting)
 {
-    if (const auto* Player = Cast<AEmpirePlayerController>(Exiting);
-        Player && Rules.Disconnect(Player->GetMatchPlayerId()))
+    if (auto* Player = Cast<AEmpirePlayerController>(Exiting))
     {
-        PublishSnapshot();
+        PendingAdmissions.Remove(Player);
+        const int32 Id = Player->MatchPlayerId;
+        // The retiring controller must not become authorized again if its seat is reclaimed.
+        Player->MatchPlayerId = 0;
+        if (Rules.Disconnect(Id, bManagedRoom))
+        {
+            PublishSnapshot();
+        }
     }
     Super::Logout(Exiting);
 }
@@ -171,6 +194,33 @@ int32 AEmpireGameMode::BeginValidatedConstruction(AEmpirePlayerController* Playe
     return Order.Building;
 }
 
+int32 AEmpireGameMode::BeginOrderedConstruction(int32 OwnerId, int32 FarmerId,
+    EEmpireFacility Facility, EEmpireCommandResult& Result)
+{
+    const auto Order = Rules.BeginOrderedConstruction(OwnerId, FarmerId, static_cast<RulesCore::Facility>(Facility));
+    Result = static_cast<EEmpireCommandResult>(Order.Status);
+    if (Order.Status == RulesCore::Decision::Accepted)
+    {
+        PublishSnapshot();
+    }
+    return Order.Building;
+}
+
+AEmpirePlayerController* AEmpireGameMode::FindConnectedController(int32 PlayerId) const
+{
+    if (PlayerId != 0)
+    {
+        for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+        {
+            if (auto* Player = Cast<AEmpirePlayerController>(It->Get()); FindPlayerId(Player) == PlayerId)
+            {
+                return Player;
+            }
+        }
+    }
+    return nullptr;
+}
+
 bool AEmpireGameMode::CanCommandUnit(const AEmpirePlayerController* Player, int32 UnitId) const
 {
     return Rules.CanCommand(FindPlayerId(Player), UnitId);
@@ -238,6 +288,8 @@ void AEmpireGameMode::PublishSnapshot()
 
     FEmpireMatchSnapshot Snapshot;
     Snapshot.Phase = static_cast<EEmpireMatchPhase>(Rules.GetPhase());
+    Snapshot.RoundNumber = RoundNumber;
+    Snapshot.bFrontMenu = bFrontMenu;
     Snapshot.RequiredPlayers = Rules.GetRequiredPlayers();
     Snapshot.ElapsedSeconds = Rules.GetElapsedSeconds();
     Snapshot.Available = MakeResourceView(Rules.GetAvailableResources());

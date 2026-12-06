@@ -17,6 +17,7 @@ class AEmpireGrayboxArena : public AActor
 
 public:
     AEmpireGrayboxArena();
+    void DestroyBoard();
     EEmpireCommandResult IssueOrder(AEmpireGrayboxController& Player, const FEmpireWorldOrder& Order);
     EEmpireCommandResult PlaceRallyMarker(const AEmpireGrayboxController& Player, FIntPoint Cell);
     EEmpireCommandResult CanEnterDirect(const AEmpireGrayboxController& Player, int32 UnitId) const;
@@ -36,7 +37,6 @@ private:
     {
         EEmpireWorldAction Action = EEmpireWorldAction::None;
         TWeakObjectPtr<AEmpireGrayboxPiece> Target;
-        TWeakObjectPtr<AEmpireGrayboxController> Issuer;
         FIntPoint Destination = FIntPoint::ZeroValue;
         EEmpireFacility BuildType = EEmpireFacility::None;
         FIntPoint PathGoal = FIntPoint::ZeroValue;

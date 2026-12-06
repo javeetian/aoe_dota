@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('Play', 'Host', 'Join', 'Build', 'Test')]
+    [ValidateSet('Menu', 'Play', 'Host', 'Join', 'Build', 'Test')]
     [string] $Action = 'Play',
 
     [string] $EngineRoot,
@@ -85,7 +85,7 @@ switch ($Action) {
         $Summary = Get-Content -LiteralPath $Index -Raw | ConvertFrom-Json
         $Summary.tests | Select-Object fullTestPath, state, warnings, errors | Format-Table -AutoSize
         Write-Host "Report: $Index"
-        $RequiredTests = @('DirectView', 'GrayboxPlaythrough', 'GrayboxCoop', 'GrayboxCoopSpear', 'TwoPlayerSmoke')
+        $RequiredTests = @('DirectView', 'GrayboxPlaythrough', 'GrayboxCoop', 'GrayboxCoopSpear', 'RoomLoopback', 'TwoPlayerSmoke')
         foreach ($Name in $RequiredTests) {
             if (-not ($Summary.tests | Where-Object { $_.fullTestPath -eq "EmpireDota.Editor.$Name" -and $_.state -eq 'Success' })) {
                 throw "UE test $Name did not pass. See $Index."
@@ -118,7 +118,11 @@ if ($Action -eq 'Host') {
     $URL = "${Address}:$Port"
 }
 
-$Arguments = @(('"' + $Project + '"'), $URL, '-game', '-windowed', '-ResX=1280', '-ResY=800', '-NoSplash')
+$Arguments = @(('"' + $Project + '"'))
+if ($Action -ne 'Menu') {
+    $Arguments += $URL
+}
+$Arguments += @('-game', '-windowed', '-ResX=1280', '-ResY=800', '-NoSplash')
 if ($Action -eq 'Host') {
     $Arguments += "-port=$Port"
 }

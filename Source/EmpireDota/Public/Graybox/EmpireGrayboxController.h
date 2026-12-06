@@ -41,6 +41,7 @@ public:
 
     void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
     void UpdateHiddenComponents(const FVector& ViewLocation, TSet<FPrimitiveComponentId>& HiddenComponents) override;
+    FString GetRoomFeedback() const;
 
 protected:
     void BeginPlay() override;
@@ -84,6 +85,7 @@ private:
     void ToggleBuild();
     void NumberPressed(FKey Key);
     void ToggleReady();
+    void ToggleRoomMenu();
     void Train();
     void Research();
     void MarkRally();
@@ -115,4 +117,5 @@ private:
     FString Feedback;
     double FeedbackUntil = 0.0;
     bool bFeedbackError = false;
+    int32 PresentedRound = 1;
 };

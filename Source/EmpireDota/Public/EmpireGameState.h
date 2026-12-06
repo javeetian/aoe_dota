@@ -40,6 +40,7 @@ public:
     FEmpireMatchSnapshot Snapshot;
 
     void PublishFromAuthority(FEmpireMatchSnapshot NextSnapshot);
+    void ClearTeamSignalsFromAuthority();
     void PublishTeamSignalFromAuthority(EEmpireTeamSignalKind Kind, int32 SenderId, const FVector& Location, int32 LifetimeSeconds);
     const FEmpireTeamSignal* FindTeamSignal(EEmpireTeamSignalKind Kind, int32 SenderId) const;
     const TArray<FEmpireTeamSignal>& GetTeamSignals() const { return TeamSignals; }

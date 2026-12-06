@@ -33,7 +33,7 @@ PlayerId MatchRules::Connect()
     return id;
 }
 
-bool MatchRules::Disconnect(PlayerId player)
+bool MatchRules::Disconnect(PlayerId player, bool reserveLobbySeat)
 {
     const auto found = Players.find(player);
     if (found == Players.end() || !found->second.Connected)
@@ -41,14 +41,57 @@ bool MatchRules::Disconnect(PlayerId player)
         return false;
     }
 
-    if (CurrentPhase == Phase::Lobby)
+    if (CurrentPhase == Phase::Lobby && !reserveLobbySeat)
     {
         Players.erase(found);
     }
     else
     {
         found->second.Connected = false;
+        if (CurrentPhase == Phase::Lobby)
+        {
+            found->second.Ready = false;
+        }
     }
+    return true;
+}
+
+bool MatchRules::Reconnect(PlayerId player)
+{
+    const auto found = Players.find(player);
+    if (found == Players.end() || found->second.Connected)
+    {
+        return false;
+    }
+    found->second.Connected = true;
+    return true;
+}
+
+bool MatchRules::ReleaseLobbyReservations()
+{
+    return CurrentPhase == Phase::Lobby &&
+        std::erase_if(Players, [](const auto& entry) { return !entry.second.Connected; }) > 0;
+}
+
+bool MatchRules::ResetRound()
+{
+    if (CurrentPhase != Phase::Victory && CurrentPhase != Phase::Defeat)
+    {
+        return false;
+    }
+
+    // Keep both ID allocators and connected seat identities for the life of this room.
+    std::erase_if(Players, [](const auto& entry) { return !entry.second.Connected; });
+    for (auto& entry : Players)
+    {
+        entry.second = PlayerState{};
+    }
+    Units.clear();
+    Buildings.clear();
+    TeamResearch.clear();
+    Stockpile = {};
+    ElapsedSeconds = 0;
+    CurrentPhase = Phase::Lobby;
     return true;
 }
 
@@ -59,7 +102,7 @@ Decision MatchRules::ChooseLoadout(PlayerId player, Facility seat, UnitType troo
         return Decision::WrongPhase;
     }
     const auto found = Players.find(player);
-    if (found == Players.end())
+    if (found == Players.end() || !found->second.Connected)
     {
         return Decision::PlayerUnavailable;
     }
@@ -94,7 +137,7 @@ Decision MatchRules::SetReady(PlayerId player, bool ready)
         return Decision::WrongPhase;
     }
     const auto found = Players.find(player);
-    if (found == Players.end())
+    if (found == Players.end() || !found->second.Connected)
     {
         return Decision::PlayerUnavailable;
     }
@@ -111,7 +154,8 @@ Decision MatchRules::SetReady(PlayerId player, bool ready)
 void MatchRules::StartIfReady()
 {
     if (Players.size() != static_cast<std::size_t>(RequiredPlayers) ||
-        !std::all_of(Players.begin(), Players.end(), [](const auto& entry) { return entry.second.Ready; }))
+        !std::all_of(Players.begin(), Players.end(), [](const auto& entry)
+            { return entry.second.Connected && entry.second.Ready; }))
     {
         return;
     }
@@ -142,7 +186,17 @@ ConstructionOrder MatchRules::BeginConstruction(PlayerId player, EntityId farmer
     {
         return {status};
     }
-    if (farmer == 0 || Players.at(player).Farmer != farmer)
+    return BeginOrderedConstruction(player, farmer, facility);
+}
+
+ConstructionOrder MatchRules::BeginOrderedConstruction(PlayerId owner, EntityId farmer, Facility facility)
+{
+    if (CurrentPhase != Phase::InProgress)
+    {
+        return {Decision::WrongPhase};
+    }
+    const auto player = Players.find(owner);
+    if (player == Players.end() || farmer == 0 || player->second.Farmer != farmer)
     {
         return {Decision::NotOwned};
     }

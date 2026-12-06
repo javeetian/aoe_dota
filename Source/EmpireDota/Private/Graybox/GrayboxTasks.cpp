@@ -129,16 +129,11 @@ void AEmpireGrayboxArena::StepGather(AEmpireGrayboxPiece& Piece, FAgent& Agent, 
 void AEmpireGrayboxArena::StepConstruction(AEmpireGrayboxPiece& Piece, FAgent& Agent, float Delta)
 {
     using enum EEmpireCommandResult;
-    auto* Player = Agent.Issuer.Get();
+    const int32 OwnerId = Piece.GetPiece().PlayerId;
+    auto* Mode = GetWorld()->GetAuthGameMode<AEmpireGameMode>();
     auto* Plot = Agent.Target.Get();
-    if (!Player)
-    {
-        Agent.Action = EEmpireWorldAction::None;
-        return;
-    }
-
     EEmpireCommandResult Result = InvalidTarget;
-    if (Plot && Plot->GetPiece().Kind == EEmpirePieceKind::Plot)
+    if (Mode && Plot && Plot->GetPiece().Kind == EEmpirePieceKind::Plot)
     {
         const ETravel Status = Travel(Piece, Agent, EmpireGraybox::ToCell(Plot->GetActorLocation()), 1, Delta);
         if (Status == ETravel::Moving)
@@ -147,26 +142,25 @@ void AEmpireGrayboxArena::StepConstruction(AEmpireGrayboxPiece& Piece, FAgent& A
         }
         if (Status == ETravel::Arrived)
         {
-            if (auto* Mode = GetWorld()->GetAuthGameMode<AEmpireGameMode>())
+            const int32 BuildingId = Mode->BeginOrderedConstruction(OwnerId, Piece.GetPiece().RuleId, Agent.BuildType, Result);
+            if (BuildingId > 0)
             {
-                const int32 BuildingId = Mode->BeginValidatedConstruction(Player,
-                    Piece.GetPiece().RuleId, Agent.BuildType, Result);
-                if (BuildingId > 0)
-                {
-                    // This actor already owns the plot; no subsequent spawn can fail after payment.
-                    FEmpirePieceState Building;
-                    Building.Kind = EEmpirePieceKind::Facility;
-                    Building.Facility = Agent.BuildType;
-                    Building.RuleId = BuildingId;
-                    Building.Health = Building.MaxHealth = Agent.BuildType == EEmpireFacility::Castle ? 230 : 140;
-                    Building.bConstructing = true;
-                    Plot->SetPiece(Building);
-                }
+                // This actor already owns the plot; no subsequent spawn can fail after payment.
+                FEmpirePieceState Building;
+                Building.Kind = EEmpirePieceKind::Facility;
+                Building.Facility = Agent.BuildType;
+                Building.RuleId = BuildingId;
+                Building.Health = Building.MaxHealth = Agent.BuildType == EEmpireFacility::Castle ? 230 : 140;
+                Building.bConstructing = true;
+                Plot->SetPiece(Building);
             }
         }
     }
     Agent.Action = EEmpireWorldAction::None;
-    Player->ClientConstructionResolved(Result);
+    if (auto* Player = Mode ? Cast<AEmpireGrayboxController>(Mode->FindConnectedController(OwnerId)) : nullptr)
+    {
+        Player->ClientConstructionResolved(Result);
+    }
 }
 
 void AEmpireGrayboxArena::StepAttack(AEmpireGrayboxPiece& Piece, FAgent& Agent, float Delta)
