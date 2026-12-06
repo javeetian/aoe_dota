@@ -27,7 +27,7 @@
 
 战场仍用四邻域寻路、固定地块和简化的单位重叠处理。低模外观禁用碰撞，保持原有查询代理和通行格；无渲染运行则跳过外观装配。真实攻击用非可靠多播触发短动画，不参与伤害结算，丢失视觉包不改变战果。
 
-房主可用 URL 参数 `?EmpirePlayers=2` 启动两人开发局；也可用 `?EmpireScenario=Rapid` 保留五个席位但使用快速民兵波次。默认五席位用 `5:00` 混合首波、强化前哨与内圈资源。敌方单位类型仅存在世界层，不是玩家兵种；[GrayboxOpposition.cpp](../Source/EmpireDota/Private/Graybox/GrayboxOpposition.cpp) 按视线、局部距离和目标类型搜索，平手按距离再按规则 ID，不掷随机数。原型只有直连，无大厅匹配或独立服务器发布流程。
+房主可用 URL 参数 `?EmpirePlayers=2` 启动两人开发局；也可用 `?EmpireScenario=Rapid` 保留五个席位但使用快速民兵波次。默认五席位用 `5:00` 混合首波、强化前哨与内圈资源。敌方单位类型仅存在世界层，不是玩家兵种；[GrayboxOpposition.cpp](../Source/EmpireDota/Private/Graybox/GrayboxOpposition.cpp) 按视线、局部距离和目标类型搜索，平手按距离再按规则 ID，不掷随机数。首发使用局域网地址直连，无在线匹配或独立服务器发布流程。
 
 ## 双视角与单兵操控
 

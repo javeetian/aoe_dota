@@ -71,7 +71,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Prototype.ps1 Buil
 ```
 
 4. **回到有画面的试玩。** 改镜头、鼠标、HUD 或地图后执行 `Play` 走一遍上面的单人流程；改权限、共享资源或同步时，加跑两人 `Host` / `Join`。发起五人试玩时记录五人的首兵时间、第一次拆前哨的分工和失利后能否重新组织进攻。
-5. **发行前用独立包复测。** 先构建 Development 包，用两个真实 EXE 验证胜利、失败和回房；再用已提交的版本生成 Shipping ZIP，直接启动包里的根目录 EXE，检查菜单、场景和输入。命令和验收记录见[交付说明](Release.md)。
+5. **验证后分阶段提交。** 更新 [Workplan](Workplan.md) 的验证状态与报告路径，每个通过回归的阶段单独提交。生成的 `.build/`、`Saved/` 和 `Binaries/` 不入 Git。
+6. **发行前用独立包复测。** 先构建 Development 包，用两个真实 EXE 验证胜利、失败和回房；再用已提交的版本生成 Shipping ZIP，直接启动包里的根目录 EXE，检查菜单、场景和输入。命令和验收记录见[交付说明](Release.md)。
 
 编译需要 UE 5.8、MSVC、Windows SDK 和 .NET Framework SDK。遇到 `Could not find NetFxSDK install dir`，用 Visual Studio Installer 安装 **.NET Framework 4.8 SDK**。`Play` 使用 UE 的开发运行环境；`Build -Target Game` 只生成游戏二进制，不能当独立发布包运行。
 
