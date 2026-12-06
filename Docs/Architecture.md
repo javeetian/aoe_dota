@@ -2,6 +2,38 @@
 
 游戏基于 UE 5.8。单人训练使用一席位；联机由房主运行权威服务器，常规房间等五个不同军事席位就绪才开局。两种模式使用同一套规则、地图和指令。见[启动、操作和开发工作流程](Workflow.md)。
 
+## 分层
+
+客户端只发意图。权威端由对局适配调用纯规则记账，并由战场推进单位。快照不含坐标；位置、血量和载货在 `Piece` 上复制。
+
+```mermaid
+flowchart TB
+    subgraph local["本机"]
+        Menu["SEmpireRoomMenu"]
+        Ctrl["GrayboxController<br/>DirectView · Steering"]
+        HUD["GrayboxHUD · TacticalHUD"]
+        Room["EmpireRoomSubsystem<br/>菜单 · 进图 · 超时 · 重连"]
+    end
+
+    subgraph authority["权威端"]
+        RPC["PlayerController RPC<br/>ServerSubmitCommand · ServerIssueWorldOrder"]
+        Match["EmpireGameMode · EmpireGameState<br/>席位凭证 · 只读快照"]
+        Rules["MatchRules · RulesCatalog<br/>库存 · 队列 · 科技 · 胜负"]
+        World["Arena · Piece · GrayboxMap<br/>寻路 · 任务 · 伤害 · AI · 石脊关"]
+    end
+
+    Menu --> Room
+    Ctrl --> Room
+    HUD --> Room
+    Room -->|"键鼠意图"| RPC
+    RPC --> Match
+    Match --> Rules
+    Match --> World
+    Rules -->|"登记与扣费"| World
+    World -->|"Piece 位置与状态"| HUD
+    Match -->|"快照：房间、库存、队列"| HUD
+```
+
 ## 当前代码边界与状态归属
 
 - **纯规则** — [MatchRules](../Source/EmpireDota/Public/Rules/MatchRules.h) 持有房间、角色、库存、起步预留、逻辑实体、人口和科技。它不依赖 Unreal，一局一个实例。由权威端串行推进；扣费和登记是同一次调用，拒绝的订单不扣款。逻辑实体 ID 在一局内不复用。兵种与生产建筑、科技归属、价格和耗时集中在 [RulesCatalog.h](../Source/EmpireDota/Private/Rules/RulesCatalog.h)。
