@@ -10,6 +10,8 @@
 
 ## 开发启动与测试
 
+下面的地图和连接命令行用于开发环境；Windows Shipping 试玩包从菜单开房和加入。
+
 - 命令行显式传 `/Engine/Maps/Entry` 可跳过主菜单，直接进入单人房。
 - 房主传 `/Engine/Maps/Entry?EmpirePlayers=2?listen` 开两人开发房，或用 [Prototype.ps1](../Scripts/Prototype.ps1)。五人房可加 `?EmpireScenario=Rapid` 走快速对局。客户端传 `127.0.0.1:7777` 或 `unreal://hostname:7777`；房主用 `-port=<port>` 指定监听端口。
 - 无需额外地图资产：原生主菜单复用 `Entry`，只在进入房间时生成战场。

@@ -22,7 +22,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Package.ps1 -Confi
 ## v0.1.0 本机交付记录
 
 - 发行包：`.build/packages/Win64/Shipping/20261206T142401Z-bb354b72/EmpireDota-Win64-Shipping.zip`（约 250 MiB）。同目录已有解压版 `Archive/EmpireDota.exe`；构建自干净提交 `368ab29`，UE 5.8.4。ZIP 的 SHA-256：`EE860345D56B579E6CDD8016CC1DCDB86C34FD2E1E7215634E8359035570673E`。
-- Windows 10 19044 上直接运行根目录 Shipping EXE（无启动参数），从主菜单进入石脊关。手动完成采集、造兵、拆前哨和敌方主基地，`02:02` 胜利，战报显示首兵 `01:17`、交付 140 木材，按 Enter 回到第 2 局。滚轮切入第一人称、Esc 恢复俯视均正常。随后从主菜单建立五人房，确认该进程监听 UDP 7777；未改防火墙设置，也没有在此步骤做跨机连接测试。
+- Windows 10 19044 上直接运行根目录 Shipping EXE（无启动参数），从主菜单进入石脊关。手动完成采集、造兵、拆前哨和敌方主基地，`02:02` 胜利，战报显示首兵 `01:17`、交付 140 木材，按 Enter 回到第 2 局。滚轮切入第一人称、Esc 恢复俯视均正常。随后从主菜单建立五人房，确认该进程监听默认 UDP 7777。
+- 同一 Shipping 包另用五个独立图形进程联机：房主带 `-multihome=127.0.0.1 -port=47777` 从菜单开房，其余四端从菜单按 `127.0.0.1:47777` 加入。枪兵、弓兵、骑士、冲车、近卫五席全部准备后进入正式石脊关；五端看见相同库存和开局时钟。近卫客户端主动离房期间，原农民仍在交木材（共享木材由 80 增到 90）；同一进程重新认领 P5 和原农民任务，其余四端未中断。
+- 这场五端回环测试不出兵防守。五端同步显示首波预警和基地遇袭，`05:26` 己方主基地被 AI 攻破，五端都显示失败。房主让全队回到原房，保留 P1–P5 并清空准备状态；换剑士重新准备后五端进入第 2 局，时钟、库存和农民任务恢复初始状态。这不是正式局的真人用时样本，也未更改防火墙或测试物理断网。截图：`.build/shipping-room/20261206T143305Z/` 中的 `five-seat-raid-warning.png`、`five-seat-defeat.png` 和 `five-seat-round-two.png`。
 - Development 独立进程日志：`.build/packaged-smoke/20261206T142224Z-af79d0ec/`。快速局客机在 `01:09` 击破敌方主基地；闲置局 AI 在 `02:43` 击破己方主基地。两局的房主和客机均验证目标零血及胜败，回同一房间后保留身份、重置战场与统计。时间为对局钟，不是正式局的节奏样本。
 - 最终游戏源版本通过 10 项纯规则测试和 6 项 UE 自动化，包括两种五席阵容、双视角和断线认领。报告：`.build/ue-tests/dd9606b36f7a47eebd7fa3ba3551e239/index.json`。
 
@@ -30,4 +32,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Package.ps1 -Confi
 
 - 两台未安装编辑器的 Windows 机器用同一 Shipping 包，验证双击、开房、加入、重连、结算和回房。
 - 五位真人分别用剑士和枪兵开局，记录首兵、首波、协作、受挫后回补、胜败、总用时与各自帧率/卡顿。
-- 实测后按 [Workplan](Workplan.md) 补机器、包 SHA-256、联机方式和结果。本机自动化不替代以上环境和真人验收。
+- 按[跨机与五人试玩记录](Playtest.md)执行并记录实测证据，再按 [Workplan](Workplan.md) 更新验收状态。本机联机不替代跨机或真人验收。
