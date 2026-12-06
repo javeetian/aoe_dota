@@ -1,6 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Editor.h"
+#include "Engine/Engine.h"
 #include "EmpireGameState.h"
 #include "EmpireSmokeTypes.h"
 #include "EmpireTwoSeatTestMode.h"
@@ -150,7 +151,15 @@ public:
             {
                 return Stop();
             }
-            GuestInstance->GetSubsystem<UEmpireRoomSubsystem>()->LeaveToFront();
+            // Simulate transport loss (UDP timeout), not a voluntary Leave. The engine logs an Error;
+            // treat that as expected so automation still reports the gameplay outcome.
+            Test.AddExpectedError(TEXT("BroadcastNetworkFailure"), EAutomationExpectedErrorFlags::Contains, 0);
+            Test.AddExpectedError(TEXT("ConnectionTimeout"), EAutomationExpectedErrorFlags::Contains, 0);
+            if (UNetDriver* Driver = GuestWorld->GetNetDriver(); Driver && GEngine)
+            {
+                GEngine->BroadcastNetworkFailure(GuestWorld, Driver, ENetworkFailure::ConnectionTimeout,
+                    TEXT("UNetConnection::Tick: Connection TIMED OUT."));
+            }
             return Next(EStep::Disconnect, TEXT("the old seat to disconnect and the guest to reach the front menu"));
 
         case EStep::Disconnect:
@@ -182,8 +191,8 @@ public:
                 return Stop();
             }
             OfflineDelivered = OfflineStats->Delivered.Wood;
-            if (!Test.TestTrue(TEXT("The join form accepts a single-label hostname for the original room"),
-                GuestInstance->GetSubsystem<UEmpireRoomSubsystem>()->Join(TEXT("localhost"), FString::FromInt(HostPort))))
+            if (!Test.TestTrue(TEXT("Reconnect to last room reclaims the seat after a transport timeout"),
+                GuestInstance->GetSubsystem<UEmpireRoomSubsystem>()->Reconnect()))
             {
                 return Stop();
             }
