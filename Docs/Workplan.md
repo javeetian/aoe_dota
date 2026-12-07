@@ -34,7 +34,7 @@
 
 ## M4 · Windows 发行验证（本机通过，跨机待验）
 
-- Windows v0.1.0 Shipping ZIP 已由干净提交 `27384a5` 重新打包（SHA-256 `FAF54C813D80E0C541EA76171229CF4D7BE46D7620ACCC81A0339AF1EF069BDA`）。早前在 `368ab29` 的包上，根目录 `EmpireDota.exe` 无参数启动，在本机手动走完单人训练、双视角、主基地胜利和同房回到第 2 局。正式五人房可建立并监听 UDP 7777。这次重打包未重跑该图形验收。
+- Windows v0.1.0 Shipping ZIP 已由干净提交 `27384a5` 重新打包（SHA-256 `FAF54C813D80E0C541EA76171229CF4D7BE46D7620ACCC81A0339AF1EF069BDA`）。早前在 `368ab29` 的包上，根目录 `EmpireDota.exe` 无参数启动，在本机手动走完单人训练、双视角、主基地胜利和同房回到第 2 局。正式五人房可建立并监听 UDP 7777。`51acd556` 包已用主菜单复验开房+加入：两端大厅 `2/5 connected`（证据 `.build/shipping-room/menu-verify-20261207T214544/`）；完整五席画面局未在该包重跑。
 - 同一 Shipping 包用五个独立进程完成本机回环入房、开局、主动离房重连、AI 攻破主基地后的失败结算和回房。五端保留身份，兵营从枪兵换为剑士开第 2 局，库存和时钟重置。
 - Development 独立主客机分别通过胜利和失败的真实战斗、结算及同房重赛。ZIP、构建提交、校验值与复现测试见[交付说明](Release.md)。
 - 本机另用环回 UDP 中继验证真实传输超时：暂停中继后客户端约 60 秒 `ConnectionTimeout`，回到主菜单并保留重连入口；房主保留席位。见[交付说明](Release.md)与 `.build/shipping-room/transport-udp-20261206T154200Z/`。`EmpireDota.Editor.RoomLoopback` 已改为模拟传输超时后走菜单重连认领，并与其余 5 项 UE 编辑器回归一并通过（报告 `.build/ue-tests/e845a1c7692a4321806174772acc5257/index.json`）。

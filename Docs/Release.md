@@ -21,7 +21,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Package.ps1 -Confi
 
 ## v0.1.0 本机交付记录
 
-- 当前发行包：`.build/packages/Win64/Shipping/20261206T164151Z-51acd556/EmpireDota-Win64-Shipping.zip`（261920618 字节）。构建自干净提交 `27384a5`，UE 5.8.4。ZIP 的 SHA-256：`FAF54C813D80E0C541EA76171229CF4D7BE46D7620ACCC81A0339AF1EF069BDA`。其中含传输超时后解除恢复状态、使菜单重连可以再次进房的源码。上一份包 `20261206T142401Z-bb354b72`（提交 `368ab29`，SHA-256 `EE860345D56B579E6CDD8016CC1DCDB86C34FD2E1E7215634E8359035570673E`）仍是下面图形走局的证据；这次重打包没有重跑那套五席画面验收。
+- 当前发行包：`.build/packages/Win64/Shipping/20261206T164151Z-51acd556/EmpireDota-Win64-Shipping.zip`（261920618 字节）。构建自干净提交 `27384a5`，UE 5.8.4。ZIP 的 SHA-256：`FAF54C813D80E0C541EA76171229CF4D7BE46D7620ACCC81A0339AF1EF069BDA`。其中含传输超时后解除恢复状态、使菜单重连可以再次进房的源码。上一份包 `20261206T142401Z-bb354b72`（提交 `368ab29`，SHA-256 `EE860345D56B579E6CDD8016CC1DCDB86C34FD2E1E7215634E8359035570673E`）仍是下面五席画面走局的证据。
+- 该 `51acd556` Shipping 包已用菜单复验两人房：房主从主菜单开五人房（进程监听 `127.0.0.1:47777`），客机主菜单 **Join by address** 填 `127.0.0.1` / `47777` 后 Enter 连接；两端大厅均为 `2/5 connected`，房主为 P1、客机为 P2。证据：`.build/shipping-room/menu-verify-20261207T214544/`（`both-2of5-lobby.webp`、`NOTES.txt`、UDP 摘录）。未在此包上重跑完整五席画面局。
 - Windows 10 19044 上直接运行根目录 Shipping EXE（无启动参数），从主菜单进入石脊关。手动完成采集、造兵、拆前哨和敌方主基地，`02:02` 胜利，战报显示首兵 `01:17`、交付 140 木材，按 Enter 回到第 2 局。滚轮切入第一人称、Esc 恢复俯视均正常。随后从主菜单建立五人房，确认该进程监听默认 UDP 7777。
 - 同一 Shipping 包另用五个独立图形进程联机：房主带 `-multihome=127.0.0.1 -port=47777` 从菜单开房，其余四端从菜单按 `127.0.0.1:47777` 加入。枪兵、弓兵、骑士、冲车、近卫五席全部准备后进入正式石脊关；五端看见相同库存和开局时钟。近卫客户端主动离房期间，原农民仍在交木材（共享木材由 80 增到 90）；同一进程重新认领 P5 和原农民任务，其余四端未中断。
 - 这场五端回环测试不出兵防守。五端同步显示首波预警和基地遇袭，`05:26` 己方主基地被 AI 攻破，五端都显示失败。房主让全队回到原房，保留 P1–P5 并清空准备状态；换剑士重新准备后五端进入第 2 局，时钟、库存和农民任务恢复初始状态。这不是正式局的真人用时样本，也未更改防火墙或测试物理断网。截图：`.build/shipping-room/20261206T143305Z/` 中的 `five-seat-raid-warning.png`、`five-seat-defeat.png` 和 `five-seat-round-two.png`。
