@@ -249,6 +249,7 @@ bool UEmpireRoomSubsystem::Reconnect()
 {
     if (LastSeat.TravelAddress.IsEmpty())
     {
+        Status = TEXT("No saved seat to reconnect.");
         return false;
     }
     // NetworkFailure recovery opens the front menu asynchronously. An explicit reconnect
@@ -256,7 +257,12 @@ bool UEmpireRoomSubsystem::Reconnect()
     bRecovering = false;
     bReturnRequested = false;
     JoinDeadline = 0.0;
-    return JoinEndpoint(LastSeat.TravelAddress);
+    if (!JoinEndpoint(LastSeat.TravelAddress))
+    {
+        Status = TEXT("Could not start reconnect. Wait a moment and try again.");
+        return false;
+    }
+    return true;
 }
 
 void UEmpireRoomSubsystem::ForgetSeat()

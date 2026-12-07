@@ -33,7 +33,7 @@ private:
     TSharedRef<SWidget> ResultPage();
     TSharedRef<SWidget> Role(const TCHAR* Name, const TCHAR* Description, EEmpireFacility Seat, EEmpireUnitType Troop);
     TSharedRef<SWidget> LeaveButton();
-    TSharedRef<SWidget> SavedSeatControls();
+    TSharedRef<SWidget> SavedSeatControls(bool bIncludeForget);
     TSharedRef<SWidget> StatusLine();
     void SubmitAddress();
 

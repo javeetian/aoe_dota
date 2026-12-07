@@ -44,8 +44,10 @@ TSharedRef<STextBlock> Label(TAttribute<FText> Value, int32 Size = 12, FLinearCo
 
 TSharedRef<SButton> Action(TAttribute<FText> Caption, FSimpleDelegate Handler)
 {
+    // Fire on press as well as click so brief/sloppy pointer hits still start travel.
     return SNew(SButton).IsFocusable(false).ContentPadding(FMargin(12, 8))
-        .OnClicked_Lambda([Handler]() { Handler.ExecuteIfBound(); return FReply::Handled(); })
+        .OnPressed_Lambda([Handler]() { Handler.ExecuteIfBound(); })
+        .OnClicked_Lambda([]() { return FReply::Handled(); })
         [Label(MoveTemp(Caption))];
 }
 
@@ -218,7 +220,7 @@ TSharedRef<SWidget> SEmpireRoomMenu::FrontPage()
     Panel->AddSlot().AutoHeight().Padding(0, 2)
     [Action(Text(TEXT("Quit")), FSimpleDelegate::CreateLambda([this]()
         { if (auto* Player = Controller()) { UKismetSystemLibrary::QuitGame(Player, Player, EQuitPreference::Quit, false); } }))];
-    Panel->AddSlot().AutoHeight().Padding(0, 8, 0, 0)[SavedSeatControls()];
+    Panel->AddSlot().AutoHeight().Padding(0, 8, 0, 0)[SavedSeatControls(false)];
     Panel->AddSlot().AutoHeight()[StatusLine()];
     return Panel;
 }
@@ -246,7 +248,7 @@ TSharedRef<SWidget> SEmpireRoomMenu::JoinPage()
             if (Room.IsValid() && Room->JoinDeadline > 0.0) { Room->LeaveToFront(); }
             FrontSelection = EPage::Front;
         }))];
-    Panel->AddSlot().AutoHeight().Padding(0, 8, 0, 0)[SavedSeatControls()];
+    Panel->AddSlot().AutoHeight().Padding(0, 8, 0, 0)[SavedSeatControls(true)];
     Panel->AddSlot().AutoHeight()[StatusLine()];
     return Panel;
 }
@@ -472,22 +474,40 @@ TSharedRef<SWidget> SEmpireRoomMenu::LeaveButton()
         FSimpleDelegate::CreateLambda([this]() { if (Room.IsValid()) { Room->LeaveToFront(); } }));
 }
 
-TSharedRef<SWidget> SEmpireRoomMenu::SavedSeatControls()
+TSharedRef<SWidget> SEmpireRoomMenu::SavedSeatControls(bool bIncludeForget)
 {
-    return SNew(SHorizontalBox)
+    // Front keeps only Reconnect: pairing Forget underneath made low Y-biased clicks
+    // clear LastSeat before travel. Forget stays on the Join page.
+    auto Panel = SNew(SVerticalBox)
         .Visibility_Lambda([this]()
         {
-            return Room.IsValid() && !Room->LastSeat.TravelAddress.IsEmpty() ? EVisibility::Visible : EVisibility::Collapsed;
-        })
-        + SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 5, 0)
-        [Action(Text(TEXT("Reconnect to last room")), FSimpleDelegate::CreateLambda([this]()
-            { if (Room.IsValid()) { Room->Reconnect(); } }))]
-        + SHorizontalBox::Slot().AutoWidth()
+            return Room.IsValid() && !Room->LastSeat.TravelAddress.IsEmpty()
+                ? EVisibility::Visible : EVisibility::Collapsed;
+        });
+    Panel->AddSlot().AutoHeight().Padding(0, 2)
+    [Action(Text(TEXT("Reconnect to last room")), FSimpleDelegate::CreateLambda([this]()
+        { if (Room.IsValid()) { Room->Reconnect(); } }))];
+    if (bIncludeForget)
+    {
+        Panel->AddSlot().AutoHeight().Padding(0, 10, 0, 2)
         [Action(Text(TEXT("Forget saved seat")), FSimpleDelegate::CreateLambda([this]()
             { if (Room.IsValid()) { Room->ForgetSeat(); } }))];
+    }
+    return Panel;
 }
 
 TSharedRef<SWidget> SEmpireRoomMenu::StatusLine()
 {
-    return Label(DynamicText([this]() { return Room.IsValid() ? FText::FromString(Room->Status) : FText::GetEmpty(); }), 12, Gold);
+    // The timeout copy already says "Reconnect"; treat the line as a second hit target.
+    return SNew(SButton).IsFocusable(false).ButtonStyle(FCoreStyle::Get(), TEXT("NoBorder"))
+        .ContentPadding(FMargin(0, 2))
+        .OnPressed_Lambda([this]()
+        {
+            if (Room.IsValid() && !Room->LastSeat.TravelAddress.IsEmpty())
+            {
+                Room->Reconnect();
+            }
+        })
+        .OnClicked_Lambda([]() { return FReply::Handled(); })
+        [Label(DynamicText([this]() { return Room.IsValid() ? FText::FromString(Room->Status) : FText::GetEmpty(); }), 12, Gold)];
 }
