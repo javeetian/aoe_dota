@@ -34,7 +34,7 @@
 
 ## M4 · Windows 发行验证（本机通过，跨机待验）
 
-- Windows v0.1.0 Shipping ZIP 当前为干净提交 `4365a0a` 打包的 `8d7970d0`（SHA-256 `316DA335D626F4BA0ECA7BF3C9D565126933B9D74EAC3C76B30CF55083D66A5A`），含 Front 重连命中修正。早前在 `368ab29` 的包上，根目录 `EmpireDota.exe` 无参数启动，在本机手动走完单人训练、双视角、主基地胜利和同房回到第 2 局。正式五人房可建立并监听 UDP 7777。`8d7970d0` 已用主菜单开房+中继 Join 复验 `2/5` 与超时 Reconnect 认领（证据 `.build/shipping-room/transport-udp-shipping-reconnect-20261207T153500/`），并用五进程菜单 Join 复验大厅 `5/5 connected`（证据 `.build/shipping-room/five-seat-8d7970d0-20261207T154500/`）。该包上未重跑完整五席战斗至失败/回房。
+- Windows v0.1.0 Shipping ZIP 当前为干净提交 `4365a0a` 打包的 `8d7970d0`（SHA-256 `316DA335D626F4BA0ECA7BF3C9D565126933B9D74EAC3C76B30CF55083D66A5A`），含 Front 重连命中修正。早前在 `368ab29` 的包上，根目录 `EmpireDota.exe` 无参数启动，在本机手动走完单人训练、双视角、主基地胜利和同房回到第 2 局。正式五人房可建立并监听 UDP 7777。`8d7970d0` 已用主菜单开房+中继 Join 复验 `2/5` 与超时 Reconnect 认领（证据 `.build/shipping-room/transport-udp-shipping-reconnect-20261207T153500/`），并用五进程菜单 Join 到 `5/5`、全部 Ready 进入正式局（证据 `.build/shipping-room/five-seat-ready-20261207T160600/`）。该包上未重跑完整五席战斗至失败/回房。
 - 同一 Shipping 包用五个独立进程完成本机回环入房、开局、主动离房重连、AI 攻破主基地后的失败结算和回房。五端保留身份，兵营从枪兵换为剑士开第 2 局，库存和时钟重置。
 - Development 独立主客机分别通过胜利和失败的真实战斗、结算及同房重赛。ZIP、构建提交、校验值与复现测试见[交付说明](Release.md)。
 - 本机另用环回 UDP 中继验证真实传输超时：暂停中继后客户端约 60 秒 `ConnectionTimeout`，回到主菜单并保留重连入口；房主保留席位。见[交付说明](Release.md)与 `.build/shipping-room/transport-udp-20261206T154200Z/`。`EmpireDota.Editor.RoomLoopback` 已改为模拟传输超时后走菜单重连认领，并与其余 5 项 UE 编辑器回归一并通过（报告 `.build/ue-tests/e845a1c7692a4321806174772acc5257/index.json`）。Development 与当前 Shipping `8d7970d0` 均已点主菜单 **Reconnect** 经中继认领回 `2/5`；Front 页不再并列 Forget。
