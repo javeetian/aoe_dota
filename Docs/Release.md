@@ -19,11 +19,21 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Package.ps1 -Confi
 
 `PackagedSmoke` 启动两对真实 Development EXE，每对为一个监听主机与一个本机客户端。胜利局由客机采集、交货、建造、训练并打掉敌方主基地，两端核对战报；失败局等待真实 AI 波次攻下己方主基地。两端都看到目标零血和胜败后，房主用正常接口回同一房间，验证身份保留、战场重建和统计清零。报告位于 `.build/packaged-smoke/`。脚本只清理自己启动的进程；脚本驱动和加速对局只存在于 Development 打包测试。
 
+## 双步兵发行包（本机验证，跨机/真人待验）
+
+- 当前 Shipping ZIP：`.build/packages/Win64/Shipping/20261208T161832Z-1dd1b045/EmpireDota-Win64-Shipping.zip`（261,921,412 字节），构建自干净提交 `f13249c`，UE 5.8.4；SHA-256 `3969ACBD3A6F6170F8EF912C08607DCECFE9A3B4E932F54DA691D246491EB95F`。
+- Development 包 `20261208T161526Z-c87bfb84` 同为 `f13249c`；`PackagedSmoke` 用两对真实 Development EXE 通过 Victory 和 Defeat，回房重赛正常。日志：`.build/packaged-smoke/20261208T161649Z-34ebf41c/`。
+- 新 Shipping 包五进程菜单局：`5/5 connected`，P1 Infantry / P2 Archer / P3 Knight / P4 Ram / P5 Guard，`00:18` 开局。P2 在 `00:21` 主动离房，房主 `00:27` 显示 `4/5`、P2 Archer (offline)，对局继续；Front 仅 Reconnect，`01:39` 认领回 `5/5` 和 P2 Archer，其余席位未中断。证据：`.build/shipping-room/dual-infantry-1dd1b045-20261209T004501/`。
+- 新 ZIP 按试玩者路径解压到干净目录后，根目录 `EmpireDota.exe` 可启动；Solo training 大厅显示单个 Barracks 角色（Swordsman + Spearman），进入石脊关后为 `P1 Infantry`；`F` + 右键木材使共享木材 `50→60`、教学推进到 `2/4`。证据：`.build/zip-smoke/dual-infantry-1dd1b045-20261209T005159/`。
+- 编辑器 Development 图形窗口完成双步兵冒烟：建造 Barracks 后 `T` 训练剑士、`Y` 训练枪兵，两个训练位同时进行（队伍面板 `2 train`，选中详情同时显示 `Training Swordsman` / `Training Spearman`），首个免费、第二个扣 40F/20W；`U` / `I` 分别显示两项步兵科技。证据：`.build/gui-smoke/20261209T001500/`。
+- 纯规则 12/12、UE 自动化 5/5 通过；报告 `.build/ue-tests/583e1c5aa0fb4b8f8d90a5d5ca45664a/index.json`。
+- 仍未完成：跨机、物理断网、五位真人。本机证据不替代这些；Shipping 包未单独在图形窗口里建造并训练两种步兵，双训练由编辑器 GUI、纯规则和 UE 混编覆盖。
+
 ## v0.1.0 本机交付记录
 
-> **注意：** 下面的 `8d7970d0` 记录属于旧的“兵营剑士/枪兵二选一”规则。兵营改为双步兵（剑士+枪兵双训练位）后，这些包不能证明新行为；需要从新提交重新打包、生成新 SHA-256 并重跑验收后再更新“当前发行包”。
+> **历史说明：** 下面 `8d7970d0` 记录属于旧的“兵营剑士/枪兵二选一”规则；双步兵验证见上一节，旧包保留为历史。
 
-- 当前发行包：`.build/packages/Win64/Shipping/20261207T152821Z-8d7970d0/EmpireDota-Win64-Shipping.zip`（261922612 字节）。构建自干净提交 `4365a0a`，UE 5.8.4。ZIP 的 SHA-256：`316DA335D626F4BA0ECA7BF3C9D565126933B9D74EAC3C76B30CF55083D66A5A`。含传输超时后菜单可重连，以及 Front 页仅保留 **Reconnect**（Forget 挪到 Join 页）的命中修正。上一份 `20261206T164151Z-51acd556`（提交 `27384a5`，SHA-256 `FAF54C813D80E0C541EA76171229CF4D7BE46D7620ACCC81A0339AF1EF069BDA`）仍是菜单开房+加入与多数 Shipping 走局证据；更早的 `20261206T142401Z-bb354b72`（提交 `368ab29`）仍是五席画面局证据。
+- 上一份（旧的二选一规则）发行包：`.build/packages/Win64/Shipping/20261207T152821Z-8d7970d0/EmpireDota-Win64-Shipping.zip`（261922612 字节）。构建自干净提交 `4365a0a`，UE 5.8.4。ZIP 的 SHA-256：`316DA335D626F4BA0ECA7BF3C9D565126933B9D74EAC3C76B30CF55083D66A5A`。含传输超时后菜单可重连，以及 Front 页仅保留 **Reconnect**（Forget 挪到 Join 页）的命中修正。上一份 `20261206T164151Z-51acd556`（提交 `27384a5`，SHA-256 `FAF54C813D80E0C541EA76171229CF4D7BE46D7620ACCC81A0339AF1EF069BDA`）仍是菜单开房+加入与多数 Shipping 走局证据；更早的 `20261206T142401Z-bb354b72`（提交 `368ab29`）仍是五席画面局证据。
 - `51acd556` Shipping 包已用菜单复验两人房：房主从主菜单开五人房（进程监听 `127.0.0.1:47777`），客机主菜单 **Join by address** 填 `127.0.0.1` / `47777` 后 Enter 连接；两端大厅均为 `2/5 connected`，房主为 P1、客机为 P2。证据：`.build/shipping-room/menu-verify-20261207T214544/`（`both-2of5-lobby.webp`、`NOTES.txt`、UDP 摘录）。未在该包上重跑完整五席画面局。
 - 当前 `8d7970d0` Shipping 包已用主菜单开房+经 `LoopbackRelay` 的 Join（`127.0.0.1:47778`）进到 `2/5`；暂停中继约 60 秒后 Front 仅 **Reconnect**（无 Forget），点 Reconnect 认领回 `2/5` / P2。证据：`.build/shipping-room/transport-udp-shipping-reconnect-20261207T153500/`（`client-timeout-ok.png`、`host-reclaim-ok.png`、`NOTES.txt`）。
 - 同一 `8d7970d0` 包另用五个图形进程主菜单开房+Join（`127.0.0.1:47777`）进到大厅 `5/5 connected`，五席选角并全部 Ready 后进入正式石脊关（队面板 `5 of 5 connected`，枪兵/冲车/骑士/弓兵/近卫）。证据：`.build/shipping-room/five-seat-ready-20261207T160600/`（`host-5of5.png`、`host-matchstart.png`、`C2-matchstart.png`、`NOTES.txt`）；入房截图另见 `five-seat-8d7970d0-20261207T154500/`。
