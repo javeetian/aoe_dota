@@ -31,7 +31,7 @@ private:
     TSharedRef<SWidget> RoomPage();
     TSharedRef<SWidget> MatchMenuPage();
     TSharedRef<SWidget> ResultPage();
-    TSharedRef<SWidget> Role(const TCHAR* Name, const TCHAR* Description, EEmpireFacility Seat, EEmpireUnitType Troop);
+    TSharedRef<SWidget> Role(const TCHAR* Name, const TCHAR* Description, EEmpireFacility Seat);
     TSharedRef<SWidget> LeaveButton();
     TSharedRef<SWidget> SavedSeatControls(bool bIncludeForget);
     TSharedRef<SWidget> StatusLine();

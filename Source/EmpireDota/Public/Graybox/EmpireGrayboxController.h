@@ -91,8 +91,12 @@ private:
     void UpdateBaseAlert();
     void ToggleReady();
     void ToggleRoomMenu();
-    void Train();
-    void Research();
+    void TrainPrimary();
+    void TrainSecondary();
+    void TrainAtSlot(int32 Slot);
+    void ResearchPrimary();
+    void ResearchSecondary();
+    void ResearchAtIndex(int32 Slot);
     void MarkRally();
     void FocusTeamSignal();
     void ZoomWheel(float Delta);

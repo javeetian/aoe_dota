@@ -8,9 +8,10 @@ namespace EmpireGraybox
 {
 using empire::rules::catalog::TechnologyDefinition;
 
-inline constexpr const TCHAR* ResearchPrompt = TEXT("U research at Main Base / your troop's facility");
+inline constexpr const TCHAR* ResearchPrompt = TEXT("U research at Main Base / your seat's facility");
 
-inline const TechnologyDefinition* ResearchForSelection(const FEmpirePieceState& State, EEmpireUnitType Troop)
+inline const TechnologyDefinition* ResearchForSelection(const FEmpirePieceState& State,
+    EEmpireFacility Seat, int Index = 0)
 {
     using namespace empire::rules;
     if (State.RuleId <= 0 || State.Health <= 0)
@@ -18,14 +19,32 @@ inline const TechnologyDefinition* ResearchForSelection(const FEmpirePieceState&
         return nullptr;
     }
 
+    Facility Building = Facility::None;
+    switch (State.Kind)
+    {
+    case EEmpirePieceKind::FriendlyBase: Building = Facility::MainBase; break;
+    case EEmpirePieceKind::Facility: Building = static_cast<Facility>(State.Facility); break;
+    default: return nullptr;
+    }
+    return catalog::ResearchForSeat(Building, static_cast<Facility>(Seat), Index);
+}
+
+inline int ResearchCountForSelection(const FEmpirePieceState& State, EEmpireFacility Seat)
+{
+    using namespace empire::rules;
+    if (State.RuleId <= 0 || State.Health <= 0)
+    {
+        return 0;
+    }
+
     switch (State.Kind)
     {
     case EEmpirePieceKind::FriendlyBase:
-        return catalog::ResearchFor(Facility::MainBase, static_cast<UnitType>(Troop));
+        return catalog::ResearchCount(Facility::MainBase, static_cast<Facility>(Seat));
     case EEmpirePieceKind::Facility:
-        return catalog::ResearchFor(static_cast<Facility>(State.Facility), static_cast<UnitType>(Troop));
+        return catalog::ResearchCount(static_cast<Facility>(State.Facility), static_cast<Facility>(Seat));
     default:
-        return nullptr;
+        return 0;
     }
 }
 
@@ -51,30 +70,48 @@ inline FString ResearchEffect(const TechnologyDefinition& Upgrade)
 inline FString ResearchHint(const FEmpirePieceState& Selection, const FEmpireBuildingView& Selected,
     const FEmpirePlayerView* Player, const FEmpireMatchSnapshot& View)
 {
-    const auto* Upgrade = Player ? ResearchForSelection(Selection, Player->Troop) : nullptr;
-    if (!Upgrade)
+    if (!Player)
+    {
+        return ResearchPrompt;
+    }
+    const int Count = ResearchCountForSelection(Selection, Player->Seat);
+    if (Count == 0)
     {
         return ResearchPrompt;
     }
 
-    const auto Type = static_cast<EEmpireTechnology>(Upgrade->Type);
-    const auto& Completed = Upgrade->RequiredTroop == empire::rules::UnitType::None
-        ? View.CompletedTeamResearch : Player->CompletedResearch;
-    const FString Label = FString::Printf(TEXT("%s (%s)"), UTF8_TO_TCHAR(Upgrade->Name), *ResearchEffect(*Upgrade));
-    if (Completed.Contains(Type))
+    TArray<FString> Options;
+    for (int Index = 0; Index < Count; ++Index)
     {
-        return FString::Printf(TEXT("%s: complete"), *Label);
+        const auto* Upgrade = ResearchForSelection(Selection, Player->Seat, Index);
+        if (!Upgrade)
+        {
+            continue;
+        }
+        const auto Type = static_cast<EEmpireTechnology>(Upgrade->Type);
+        const auto& Completed = Upgrade->RequiredTroop == empire::rules::UnitType::None
+            ? View.CompletedTeamResearch : Player->CompletedResearch;
+        const FString Label = FString::Printf(TEXT("%s (%s)"), UTF8_TO_TCHAR(Upgrade->Name), *ResearchEffect(*Upgrade));
+        if (Completed.Contains(Type))
+        {
+            Options.Add(FString::Printf(TEXT("%s: complete"), *Label));
+        }
+        else if (const auto* Pending = View.Buildings.FindByPredicate([Type](const FEmpireBuildingView& Building)
+            { return Building.Research == Type && Building.ResearchSeconds > 0; }))
+        {
+            Options.Add(FString::Printf(TEXT("%s: researching (%ds)"), *Label, Pending->ResearchSeconds));
+        }
+        else if (Selected.ConstructionSeconds > 0)
+        {
+            Options.Add(FString::Printf(TEXT("%s: finish construction first"), *Label));
+        }
+        else
+        {
+            const TCHAR* Key = Index == 0 ? TEXT("U") : TEXT("I");
+            Options.Add(FString::Printf(TEXT("%s %s: %dF %dW %dG, %ds"), Key, *Label,
+                Upgrade->Cost.Food, Upgrade->Cost.Wood, Upgrade->Cost.Gold, Upgrade->Seconds));
+        }
     }
-    if (const auto* Pending = View.Buildings.FindByPredicate([Type](const FEmpireBuildingView& Building)
-        { return Building.Research == Type && Building.ResearchSeconds > 0; }))
-    {
-        return FString::Printf(TEXT("%s: researching (%ds)"), *Label, Pending->ResearchSeconds);
-    }
-    if (Selected.ConstructionSeconds > 0)
-    {
-        return FString::Printf(TEXT("%s: finish construction first"), *Label);
-    }
-    return FString::Printf(TEXT("U %s: %dF %dW %dG, %ds"), *Label,
-        Upgrade->Cost.Food, Upgrade->Cost.Wood, Upgrade->Cost.Gold, Upgrade->Seconds);
+    return Options.IsEmpty() ? FString(ResearchPrompt) : FString::Join(Options, TEXT("   "));
 }
 }

@@ -23,7 +23,7 @@ TArray<FString> EmpireGraybox::RoundReportLines(const AEmpireGameState& State)
             : FString::Printf(TEXT("%02d:%02d"), Seat.FirstMilitarySecond / 60, Seat.FirstMilitarySecond % 60);
         const auto& Cargo = Seat.Delivered;
         Rows.Add(FString::Printf(TEXT("P%d %s  |  First %s  |  %d trained  |  Delivered %d food / %d wood / %d gold"),
-            Seat.PlayerId, Player ? UnitName(Player->Troop) : TEXT("seat"), *First, Seat.MilitaryProduced, Cargo.Food,
+            Seat.PlayerId, Player ? SeatRoleName(Player->Seat) : TEXT("seat"), *First, Seat.MilitaryProduced, Cargo.Food,
             Cargo.Wood, Cargo.Gold));
         TeamProduced += Seat.MilitaryProduced;
         TeamCargo.Food += Cargo.Food;

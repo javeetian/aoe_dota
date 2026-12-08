@@ -79,13 +79,10 @@ void Issue(AEmpireGrayboxController& Player, EEmpireWorldAction Action, int32 Un
 class FFiveSeatGraybox final : public IAutomationLatentCommand
 {
 public:
-    FFiveSeatGraybox(FAutomationTestBase& InTest, TStrongObjectPtr<ULevelEditorPlaySettings> InSettings, bool bInSpear)
-        : Test(InTest), Settings(MoveTemp(InSettings)), bSpear(bInSpear)
+    FFiveSeatGraybox(FAutomationTestBase& InTest, TStrongObjectPtr<ULevelEditorPlaySettings> InSettings)
+        : Test(InTest), Settings(MoveTemp(InSettings))
     {
-        if (bSpear)
-        {
-            Seats[Barracks].Troop = EEmpireUnitType::Spearman;
-        }
+        Seats[Barracks].SecondTroop = EEmpireUnitType::Spearman;
     }
 
     bool Update() override
@@ -171,6 +168,11 @@ private:
         int32 FirstTroopSecond = -1;
         bool bTraining = false;
         bool bDispatched = false;
+        EEmpireUnitType SecondTroop = EEmpireUnitType::None;
+        int32 SecondSoldier = 0;
+        int32 SecondTroopSecond = -1;
+        bool bSecondTraining = false;
+        bool bSecondDispatched = false;
 
         UWorld& World() const { return *Player->GetWorld(); }
         const AEmpireGameState& State() const { return *World().GetGameState<AEmpireGameState>(); }
@@ -244,7 +246,6 @@ private:
             FEmpireCommand Command;
             Command.Kind = EEmpireCommandKind::ChooseLoadout;
             Command.Seat = Seat.Facility;
-            Command.Troop = Seat.Troop;
             Seat.Player->ServerSubmitCommand(Command);
             if (!Seat.Player->HasAuthority())
             {
@@ -447,6 +448,13 @@ private:
                 Train(*Seat.Player, Seat.Building, Seat.Troop);
                 Seat.bTraining = true;
             }
+            if (Seat.bTraining && Seat.SecondTroop != EEmpireUnitType::None && !Seat.bSecondTraining &&
+                View.Available.Food >= 40 && View.Available.Wood >= 20)
+            {
+                // The first infantry is free; the second Barracks slot pays the spear cost.
+                Train(*Seat.Player, Seat.Building, Seat.SecondTroop);
+                Seat.bSecondTraining = true;
+            }
             if (Seat.Soldier == 0)
             {
                 const auto* Unit = View.Units.FindByPredicate([&Seat](const auto& U)
@@ -467,6 +475,26 @@ private:
                         Seat.Id(), *UEnum::GetValueAsString(Seat.Troop), Seat.BuildSecond, Seat.FirstTroopSecond));
                 }
             }
+            if (Seat.SecondTroop != EEmpireUnitType::None && Seat.SecondSoldier == 0)
+            {
+                const auto* Unit = View.Units.FindByPredicate([&Seat](const auto& U)
+                    { return U.OwnerId == Seat.Id() && U.Type == Seat.SecondTroop; });
+                const auto* Body = Unit ? FindPiece(*Authority, FriendlyUnit, Unit->UnitId) : nullptr;
+                if (Body)
+                {
+                    if (!Test.TestTrue(TEXT("The second infantry appears at the same barracks before the raid"),
+                        Unit->SpawnBuildingId == Seat.Building && Body->GetPiece().PlayerId == Seat.Id() &&
+                        FVector::Dist2D(Field(Seat.Plot), Body->GetActorLocation()) < 225.0 &&
+                        View.ElapsedSeconds < FirstRaid))
+                    {
+                        return Stop();
+                    }
+                    Seat.SecondSoldier = Unit->UnitId;
+                    Seat.SecondTroopSecond = View.ElapsedSeconds;
+                    Test.AddInfo(FString::Printf(TEXT("M1 P%d %s: second infantry %ds."),
+                        Seat.Id(), *UEnum::GetValueAsString(Seat.SecondTroop), Seat.SecondTroopSecond));
+                }
+            }
             if (!Seat.bDispatched && Seat.Soldier > 0)
             {
                 const auto* Local = FindPiece(Seat.World(), FriendlyUnit, Seat.Soldier);
@@ -476,12 +504,25 @@ private:
                     Seat.bDispatched = true;
                 }
             }
+            if (Seat.SecondTroop != EEmpireUnitType::None && !Seat.bSecondDispatched && Seat.SecondSoldier > 0)
+            {
+                const auto* Local = FindPiece(Seat.World(), FriendlyUnit, Seat.SecondSoldier);
+                if (Local && Local->GetPiece().PlayerId == Seat.Id() && Local->GetPiece().Unit == Seat.SecondTroop)
+                {
+                    Issue(*Seat.Player, EEmpireWorldAction::Move, Seat.SecondSoldier, nullptr, Seat.Hold);
+                    Seat.bSecondDispatched = true;
+                }
+            }
         }
         for (const FSeat& Seat : Seats)
         {
             const auto* Body = Seat.bDispatched ? FindPiece(*Authority, FriendlyUnit, Seat.Soldier) : nullptr;
+            const auto* Second = Seat.SecondTroop != EEmpireUnitType::None && Seat.bSecondDispatched
+                ? FindPiece(*Authority, FriendlyUnit, Seat.SecondSoldier) : nullptr;
             const auto* Rally = Seat.State().FindTeamSignal(EEmpireTeamSignalKind::Rally, Seats[Barracks].Id());
             if (!Body || FVector::Dist2D(Body->GetActorLocation(), Field(Seat.Hold)) > 65.0 ||
+                (Seat.SecondTroop != EEmpireUnitType::None &&
+                    (!Second || FVector::Dist2D(Second->GetActorLocation(), Field(Seat.Hold)) > 65.0)) ||
                 (Rally && Rally->IsActive(Seat.State().Snapshot.ElapsedSeconds)))
             {
                 return false;
@@ -491,10 +532,6 @@ private:
             View.StarterReserve.Food == 0 && View.StarterReserve.Wood == 0 && View.StarterReserve.Gold == 0))
         {
             return Stop();
-        }
-        if (bSpear)
-        {
-            return ProbeEscort();
         }
         auto& Archer = Seats[Range];
         auto* Tower = FindPiece(Archer.World(), Outpost);
@@ -740,18 +777,20 @@ private:
             }
         }
         auto* Mounted = LocalRaider(Seats[Barracks], 1);
+        auto* BarracksMilitia = LocalRaider(Seats[Barracks], 0);
         auto* Militia = LocalRaider(Seats[Stable], 0);
-        auto* Archer = LocalRaider(Seats[Range], 2);
-        if (!Mounted || !Militia || !Archer || !EscortRam())
+        auto* RangeArcher = LocalRaider(Seats[Range], 2);
+        if (!Mounted || !BarracksMilitia || !Militia || !RangeArcher || !EscortRam())
         {
             return false;
         }
         Test.AddInfo(FString::Printf(TEXT("M1 defense call at %ds: base %d HP; cavalry wounded a farmer; "
             "archer fired for 10+8 with escort, 18 after cancellation."),
             View.ElapsedSeconds, Home->GetPiece().Health));
-        Issue(*Seats[Barracks].Player, EEmpireWorldAction::Attack, Seats[Barracks].Soldier, Mounted);
+        Issue(*Seats[Barracks].Player, EEmpireWorldAction::Attack, Seats[Barracks].SecondSoldier, Mounted);
+        Issue(*Seats[Barracks].Player, EEmpireWorldAction::Attack, Seats[Barracks].Soldier, BarracksMilitia);
         Issue(*Seats[Stable].Player, EEmpireWorldAction::Attack, Seats[Stable].Soldier, Militia);
-        Issue(*Seats[Range].Player, EEmpireWorldAction::Attack, Seats[Range].Soldier, Archer);
+        Issue(*Seats[Range].Player, EEmpireWorldAction::Attack, Seats[Range].Soldier, RangeArcher);
         return Next(EStep::Defense, TEXT("the Barracks hit against cavalry and all three raiders defeated"));
     }
 
@@ -778,8 +817,8 @@ private:
             const int32 Damage = State.MaxHealth - State.Health;
             if (Damage > 0)
             {
-                if (!Test.TestEqual(TEXT("The Barracks troop's actual first hit uses the matchup-specific damage"),
-                    Damage, bSpear ? 48 : 23))
+                if (!Test.TestEqual(TEXT("The Barracks spear's actual first hit uses the mounted matchup damage"),
+                    Damage, 48))
                 {
                     return Stop();
                 }
@@ -898,7 +937,6 @@ private:
 
     FAutomationTestBase& Test;
     TStrongObjectPtr<ULevelEditorPlaySettings> Settings;
-    const bool bSpear;
     FSeat Seats[5]{
         {EEmpireFacility::Barracks, EEmpireUnitType::Swordsman, {-8, -1}, {-7, -6}, EEmpireResourceKind::Food},
         {EEmpireFacility::ArcheryRange, EEmpireUnitType::Archer, {-8, 1}, {-6, -6}, EEmpireResourceKind::Wood},
@@ -927,7 +965,7 @@ private:
     bool bSawBaseDamage = false;
 };
 
-bool RunFiveSeat(FAutomationTestBase& Test, bool bSpear)
+bool RunFiveSeat(FAutomationTestBase& Test)
 {
     if (!GEditor || GEditor->IsPlaySessionInProgress())
     {
@@ -947,7 +985,7 @@ bool RunFiveSeat(FAutomationTestBase& Test, bool bSpear)
     Request.GlobalMapOverride = TEXT("/Engine/Maps/Entry");
     Request.bAllowOnlineSubsystem = false;
     GEditor->RequestPlaySession(Request);
-    FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FFiveSeatGraybox>(Test, MoveTemp(Settings), bSpear));
+    FAutomationTestFramework::Get().EnqueueLatentCommand(MakeShared<FFiveSeatGraybox>(Test, MoveTemp(Settings)));
     return true;
 }
 }
@@ -957,15 +995,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEmpireGrayboxCoop, "EmpireDota.Editor.GrayboxC
 
 bool FEmpireGrayboxCoop::RunTest(const FString&)
 {
-    return RunFiveSeat(*this, false);
-}
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEmpireGrayboxCoopSpear, "EmpireDota.Editor.GrayboxCoopSpear",
-    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
-
-bool FEmpireGrayboxCoopSpear::RunTest(const FString&)
-{
-    return RunFiveSeat(*this, true);
+    return RunFiveSeat(*this);
 }
 
 #endif

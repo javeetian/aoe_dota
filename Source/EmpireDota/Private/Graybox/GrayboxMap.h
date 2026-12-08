@@ -163,6 +163,19 @@ inline const TCHAR* FacilityName(EEmpireFacility Facility)
     }
 }
 
+inline const TCHAR* SeatRoleName(EEmpireFacility Seat)
+{
+    switch (Seat)
+    {
+    case EEmpireFacility::Barracks: return TEXT("Infantry");
+    case EEmpireFacility::ArcheryRange: return TEXT("Archer");
+    case EEmpireFacility::Stable: return TEXT("Knight");
+    case EEmpireFacility::Workshop: return TEXT("Ram");
+    case EEmpireFacility::Castle: return TEXT("Guard");
+    default: return TEXT("Unassigned");
+    }
+}
+
 inline const TCHAR* UnitName(EEmpireUnitType Unit)
 {
     switch (Unit)
@@ -174,7 +187,7 @@ inline const TCHAR* UnitName(EEmpireUnitType Unit)
     case EEmpireUnitType::Knight: return TEXT("Knight");
     case EEmpireUnitType::Ram: return TEXT("Ram");
     case EEmpireUnitType::Guard: return TEXT("Guard");
-    default: return TEXT("Militia");
+    default: return TEXT("Unassigned");
     }
 }
 

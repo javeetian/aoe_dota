@@ -72,7 +72,6 @@ struct FEmpirePlayerView
 
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") int32 PlayerId = 0;
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") EEmpireFacility Seat = EEmpireFacility::None;
-    UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") EEmpireUnitType Troop = EEmpireUnitType::None;
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") bool bReady = false;
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") bool bConnected = false;
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") bool bStarterBuildingSpent = false;
@@ -84,6 +83,15 @@ struct FEmpirePlayerView
 };
 
 USTRUCT(BlueprintType)
+struct FEmpireTrainingView
+{
+    GENERATED_BODY()
+
+    UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") EEmpireUnitType Troop = EEmpireUnitType::None;
+    UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") int32 Seconds = 0;
+};
+
+USTRUCT(BlueprintType)
 struct FEmpireBuildingView
 {
     GENERATED_BODY()
@@ -92,8 +100,7 @@ struct FEmpireBuildingView
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") EEmpireFacility Type = EEmpireFacility::None;
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") int32 BuilderId = 0;
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") int32 ConstructionSeconds = 0;
-    UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") EEmpireUnitType TrainingTroop = EEmpireUnitType::None;
-    UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") int32 TrainingSeconds = 0;
+    UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") TArray<FEmpireTrainingView> TrainingJobs;
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") EEmpireTechnology Research = EEmpireTechnology::None;
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") int32 ResearchSeconds = 0;
 };

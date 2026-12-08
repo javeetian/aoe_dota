@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -11,6 +13,7 @@ using PlayerId = std::int32_t;
 using EntityId = std::int32_t;
 
 inline constexpr std::int32_t MaxPlayers = 5;
+inline constexpr std::size_t MaxTrainingSlots = 2;
 
 enum class Facility : std::uint8_t
 {
@@ -67,7 +70,6 @@ struct UnitBonuses
 struct PlayerState
 {
     Facility Seat = Facility::None;
-    UnitType Troop = UnitType::None;
     bool Ready = false;
     bool Connected = true;
     bool StarterBuildingSpent = false;
@@ -103,7 +105,7 @@ struct BuildingState
     Facility Type;
     EntityId Builder = 0;
     std::int32_t ConstructionSeconds = 0;
-    std::optional<TrainingJob> Training;
+    std::array<std::optional<TrainingJob>, MaxTrainingSlots> Training{};
     std::optional<ResearchJob> Research;
 };
 
@@ -125,7 +127,7 @@ public:
     bool Reconnect(PlayerId player);
     bool ReleaseLobbyReservations();
     bool ResetRound();
-    Decision ChooseLoadout(PlayerId player, Facility seat, UnitType troop);
+    Decision ChooseLoadout(PlayerId player, Facility seat);
     Decision SetReady(PlayerId player, bool ready);
 
     // Called only after the world has validated the construction site.

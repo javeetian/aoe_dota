@@ -59,7 +59,6 @@ void ChooseAndReady(AEmpireGrayboxController& Player)
     FEmpireCommand Command;
     Command.Kind = EEmpireCommandKind::ChooseLoadout;
     Command.Seat = EEmpireFacility::Barracks;
-    Command.Troop = EEmpireUnitType::Swordsman;
     Player.ServerSubmitCommand(Command);
     Command.Kind = EEmpireCommandKind::SetReady;
     Command.bReady = true;

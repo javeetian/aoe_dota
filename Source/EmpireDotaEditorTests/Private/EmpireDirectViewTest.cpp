@@ -30,12 +30,11 @@ AEmpireGrayboxPiece* Piece(UWorld& World, EEmpirePieceKind Kind, int32 RuleId = 
     return nullptr;
 }
 
-void Ready(AEmpireGrayboxController& Player, EEmpireFacility Seat, EEmpireUnitType Troop)
+void Ready(AEmpireGrayboxController& Player, EEmpireFacility Seat)
 {
     FEmpireCommand Command;
     Command.Kind = EEmpireCommandKind::ChooseLoadout;
     Command.Seat = Seat;
-    Command.Troop = Troop;
     Player.ServerSubmitCommand(Command);
     Command.Kind = EEmpireCommandKind::SetReady;
     Command.bReady = true;
@@ -94,8 +93,8 @@ public:
                 return Stop();
             }
             Host->GetWorld()->GetWorldSettings()->SetTimeDilation(3.0f);
-            Ready(*Host, EEmpireFacility::ArcheryRange, EEmpireUnitType::Archer);
-            Ready(*Peer, EEmpireFacility::Barracks, EEmpireUnitType::Swordsman);
+            Ready(*Host, EEmpireFacility::ArcheryRange);
+            Ready(*Peer, EEmpireFacility::Barracks);
             Step = EStep::Foreign;
             return false;
         }

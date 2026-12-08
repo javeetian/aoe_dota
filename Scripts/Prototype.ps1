@@ -85,7 +85,7 @@ switch ($Action) {
         $Summary = Get-Content -LiteralPath $Index -Raw | ConvertFrom-Json
         $Summary.tests | Select-Object fullTestPath, state, warnings, errors | Format-Table -AutoSize
         Write-Host "Report: $Index"
-        $RequiredTests = @('DirectView', 'GrayboxPlaythrough', 'GrayboxCoop', 'GrayboxCoopSpear', 'RoomLoopback', 'TwoPlayerSmoke')
+        $RequiredTests = @('DirectView', 'GrayboxPlaythrough', 'GrayboxCoop', 'RoomLoopback', 'TwoPlayerSmoke')
         foreach ($Name in $RequiredTests) {
             if (-not ($Summary.tests | Where-Object { $_.fullTestPath -eq "EmpireDota.Editor.$Name" -and $_.state -eq 'Success' })) {
                 throw "UE test $Name did not pass. See $Index."

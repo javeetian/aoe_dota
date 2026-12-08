@@ -31,19 +31,12 @@ int32 NumberIndex(const FKey& Key)
     return INDEX_NONE;
 }
 
-struct FLoadout
-{
-    EEmpireFacility Seat;
-    EEmpireUnitType Troop;
-};
-
-constexpr FLoadout Loadouts[]{
-    {EEmpireFacility::Barracks, EEmpireUnitType::Swordsman},
-    {EEmpireFacility::Barracks, EEmpireUnitType::Spearman},
-    {EEmpireFacility::ArcheryRange, EEmpireUnitType::Archer},
-    {EEmpireFacility::Stable, EEmpireUnitType::Knight},
-    {EEmpireFacility::Workshop, EEmpireUnitType::Ram},
-    {EEmpireFacility::Castle, EEmpireUnitType::Guard},
+constexpr EEmpireFacility Loadouts[]{
+    EEmpireFacility::Barracks,
+    EEmpireFacility::ArcheryRange,
+    EEmpireFacility::Stable,
+    EEmpireFacility::Workshop,
+    EEmpireFacility::Castle,
 };
 
 const TCHAR* Explain(EEmpireCommandResult Result)
@@ -53,7 +46,7 @@ const TCHAR* Explain(EEmpireCommandResult Result)
     {
     case WrongPhase: return TEXT("This is not available in the current phase.");
     case PlayerUnavailable: return TEXT("Your seat is not connected.");
-    case InvalidLoadout: return TEXT("Choose a troop, or train/research only for your locked troop.");
+    case InvalidLoadout: return TEXT("Choose a role, or train/research only for your seat's troops.");
     case SeatTaken: return TEXT("Another player has that military seat.");
     case InvalidTarget: return TEXT("Choose a valid, reachable target or a finished facility.");
     case NotOwned: return TEXT("You can only order your own units.");
@@ -102,8 +95,10 @@ void AEmpireGrayboxController::SetupInputComponent()
     InputComponent->BindKey(EKeys::F, IE_Pressed, this, &AEmpireGrayboxController::SelectFarmer);
     InputComponent->BindKey(EKeys::G, IE_Pressed, this, &AEmpireGrayboxController::SelectArmy);
     InputComponent->BindKey(EKeys::B, IE_Pressed, this, &AEmpireGrayboxController::ToggleBuild);
-    InputComponent->BindKey(EKeys::T, IE_Pressed, this, &AEmpireGrayboxController::Train);
-    InputComponent->BindKey(EKeys::U, IE_Pressed, this, &AEmpireGrayboxController::Research);
+    InputComponent->BindKey(EKeys::T, IE_Pressed, this, &AEmpireGrayboxController::TrainPrimary);
+    InputComponent->BindKey(EKeys::Y, IE_Pressed, this, &AEmpireGrayboxController::TrainSecondary);
+    InputComponent->BindKey(EKeys::U, IE_Pressed, this, &AEmpireGrayboxController::ResearchPrimary);
+    InputComponent->BindKey(EKeys::I, IE_Pressed, this, &AEmpireGrayboxController::ResearchSecondary);
     InputComponent->BindKey(EKeys::R, IE_Pressed, this, &AEmpireGrayboxController::MarkRally);
     InputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &AEmpireGrayboxController::FocusTeamSignal);
     InputComponent->BindKey(EKeys::Enter, IE_Pressed, this, &AEmpireGrayboxController::ToggleReady);
@@ -514,8 +509,7 @@ void AEmpireGrayboxController::NumberPressed(FKey Key)
     {
         FEmpireCommand Order;
         Order.Kind = EEmpireCommandKind::ChooseLoadout;
-        Order.Seat = Loadouts[Index].Seat;
-        Order.Troop = Loadouts[Index].Troop;
+        Order.Seat = Loadouts[Index];
         ServerSubmitCommand(Order);
     }
     else if (IsInMatch() && BuildChoice != EEmpireFacility::None)
@@ -571,7 +565,17 @@ void AEmpireGrayboxController::ToggleRoomMenu()
     }
 }
 
-void AEmpireGrayboxController::Train()
+void AEmpireGrayboxController::TrainPrimary()
+{
+    TrainAtSlot(0);
+}
+
+void AEmpireGrayboxController::TrainSecondary()
+{
+    TrainAtSlot(1);
+}
+
+void AEmpireGrayboxController::TrainAtSlot(int32 Slot)
 {
     const auto* Piece = Selection.Num() == 1 ? Selection[0].Get() : nullptr;
     const auto* Me = GetLocalPlayerView();
@@ -584,14 +588,32 @@ void AEmpireGrayboxController::Train()
         ShowFeedback(TEXT("Select your military facility to train."), true);
         return;
     }
+    const auto Troop = static_cast<EEmpireUnitType>(empire::rules::catalog::TrainableTroopAt(
+        static_cast<empire::rules::Facility>(Me->Seat), Slot));
+    if (Troop == EEmpireUnitType::None)
+    {
+        ShowFeedback(TEXT("This seat has one troop."), true);
+        return;
+    }
+
     FEmpireCommand Order;
     Order.Kind = EEmpireCommandKind::Train;
-    Order.Troop = Me->Troop;
+    Order.Troop = Troop;
     Order.BuildingId = Piece->GetPiece().RuleId;
     ServerSubmitCommand(Order);
 }
 
-void AEmpireGrayboxController::Research()
+void AEmpireGrayboxController::ResearchPrimary()
+{
+    ResearchAtIndex(0);
+}
+
+void AEmpireGrayboxController::ResearchSecondary()
+{
+    ResearchAtIndex(1);
+}
+
+void AEmpireGrayboxController::ResearchAtIndex(int32 Index)
 {
     const auto* Piece = Selection.Num() == 1 ? Selection[0].Get() : nullptr;
     const auto* Me = GetLocalPlayerView();
@@ -599,11 +621,11 @@ void AEmpireGrayboxController::Research()
     {
         return;
     }
-    const auto* Upgrade = Piece ? EmpireGraybox::ResearchForSelection(Piece->GetPiece(), Me->Troop) : nullptr;
+    const auto* Upgrade = Piece
+        ? EmpireGraybox::ResearchForSelection(Piece->GetPiece(), Me->Seat, Index) : nullptr;
     if (!Upgrade)
     {
-        ShowFeedback(FString::Printf(TEXT("Select the Main Base or a %s to research."),
-            EmpireGraybox::FacilityName(Me->Seat)), true);
+        ShowFeedback(TEXT("Select the Main Base or your seat's facility to research."), true);
         return;
     }
 
@@ -708,7 +730,7 @@ void AEmpireGrayboxController::OnRuleCommandResolved(EEmpireCommandKind Kind, EE
     }
     switch (Kind)
     {
-    case EEmpireCommandKind::ChooseLoadout: ShowFeedback(TEXT("Troop selected. Press Enter when ready.")); break;
+    case EEmpireCommandKind::ChooseLoadout: ShowFeedback(TEXT("Role selected. Press Enter when ready.")); break;
     case EEmpireCommandKind::SetReady: Feedback.Reset(); break;
     case EEmpireCommandKind::Train: ShowFeedback(TEXT("Training started.")); break;
     case EEmpireCommandKind::Research: ShowFeedback(TEXT("Research started.")); break;

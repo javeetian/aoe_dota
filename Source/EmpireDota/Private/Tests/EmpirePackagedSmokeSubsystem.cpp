@@ -199,7 +199,6 @@ bool UEmpirePackagedSmokeSubsystem::Tick(float)
     }
 
     const auto Facility = bHost ? EEmpireFacility::ArcheryRange : EEmpireFacility::Barracks;
-    const auto Troop = bHost ? EEmpireUnitType::Archer : EEmpireUnitType::Swordsman;
     switch (Step)
     {
     case EStep::Lobby:
@@ -227,12 +226,11 @@ bool UEmpirePackagedSmokeSubsystem::Tick(float)
         FEmpireCommand Command;
         Command.Kind = EEmpireCommandKind::ChooseLoadout;
         Command.Seat = Facility;
-        Command.Troop = Troop;
         Player->ServerSubmitCommand(Command);
         return WaitFor(EStep::Loadout, TEXT("applied ChooseLoadout"));
     }
     case EStep::Loadout:
-        if (Seat->Seat == Facility && Seat->Troop == Troop)
+        if (Seat->Seat == Facility)
         {
             FEmpireCommand Command;
             Command.Kind = EEmpireCommandKind::SetReady;
@@ -402,10 +400,10 @@ bool UEmpirePackagedSmokeSubsystem::ObserveOutcome(UWorld& World, const AEmpireG
     }
     if (bVictory)
     {
-        const auto* SwordsmanSeat = View.Players.FindByPredicate([](const FEmpirePlayerView& Seat)
-            { return Seat.Troop == EEmpireUnitType::Swordsman; });
+        const auto* BarracksSeat = View.Players.FindByPredicate([](const FEmpirePlayerView& Seat)
+            { return Seat.Seat == EEmpireFacility::Barracks; });
         const auto* Round = State.GetRoundStats();
-        const auto* Stats = Round && SwordsmanSeat ? Round->FindSeat(SwordsmanSeat->PlayerId) : nullptr;
+        const auto* Stats = Round && BarracksSeat ? Round->FindSeat(BarracksSeat->PlayerId) : nullptr;
         if (!Stats || Stats->Delivered.Wood <= 0 || Stats->MilitaryProduced == 0)
         {
             return true; // Wait for the round report as well as the objective.

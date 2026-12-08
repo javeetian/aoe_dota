@@ -153,8 +153,7 @@ EEmpireCommandResult AEmpireGameMode::HandlePlayerCommand(
     switch (Command.Kind)
     {
     case EEmpireCommandKind::ChooseLoadout:
-        Decision = Rules.ChooseLoadout(PlayerId, static_cast<RulesCore::Facility>(Command.Seat),
-            static_cast<RulesCore::UnitType>(Command.Troop));
+        Decision = Rules.ChooseLoadout(PlayerId, static_cast<RulesCore::Facility>(Command.Seat));
         break;
     case EEmpireCommandKind::SetReady:
         Decision = Rules.SetReady(PlayerId, Command.bReady);
@@ -316,7 +315,6 @@ void AEmpireGameMode::PublishSnapshot()
         auto& View = Snapshot.Players.AddDefaulted_GetRef();
         View.PlayerId = Id;
         View.Seat = static_cast<EEmpireFacility>(Player.Seat);
-        View.Troop = static_cast<EEmpireUnitType>(Player.Troop);
         View.bReady = Player.Ready;
         View.bConnected = Player.Connected;
         View.bStarterBuildingSpent = Player.StarterBuildingSpent;
@@ -338,10 +336,14 @@ void AEmpireGameMode::PublishSnapshot()
         View.Type = static_cast<EEmpireFacility>(Building.Type);
         View.BuilderId = Building.Builder;
         View.ConstructionSeconds = Building.ConstructionSeconds;
-        if (Building.Training)
+        for (const auto& Job : Building.Training)
         {
-            View.TrainingTroop = static_cast<EEmpireUnitType>(Building.Training->Type);
-            View.TrainingSeconds = Building.Training->Seconds;
+            if (Job)
+            {
+                auto& ViewJob = View.TrainingJobs.AddDefaulted_GetRef();
+                ViewJob.Troop = static_cast<EEmpireUnitType>(Job->Type);
+                ViewJob.Seconds = Job->Seconds;
+            }
         }
         if (Building.Research)
         {

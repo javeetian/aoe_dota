@@ -3,6 +3,7 @@
 #include "RulesCatalog.h"
 
 #include <algorithm>
+#include <numeric>
 
 namespace empire::rules
 {
@@ -120,7 +121,7 @@ bool MatchRules::ResetRound()
     return true;
 }
 
-Decision MatchRules::ChooseLoadout(PlayerId player, Facility seat, UnitType troop)
+Decision MatchRules::ChooseLoadout(PlayerId player, Facility seat)
 {
     if (CurrentPhase != Phase::Lobby)
     {
@@ -131,8 +132,7 @@ Decision MatchRules::ChooseLoadout(PlayerId player, Facility seat, UnitType troo
     {
         return Decision::PlayerUnavailable;
     }
-    const auto* definition = catalog::Find(catalog::Troops, troop);
-    if (!definition || definition->FacilityType != seat)
+    if (!catalog::Find(catalog::Facilities, seat) || catalog::TrainingSlotCount(seat) == 0)
     {
         return Decision::InvalidLoadout;
     }
@@ -146,10 +146,9 @@ Decision MatchRules::ChooseLoadout(PlayerId player, Facility seat, UnitType troo
     }
 
     auto& state = found->second;
-    if (state.Seat != seat || state.Troop != troop)
+    if (state.Seat != seat)
     {
         state.Seat = seat;
-        state.Troop = troop;
         state.Ready = false;
     }
     return Decision::Accepted;
@@ -166,7 +165,7 @@ Decision MatchRules::SetReady(PlayerId player, bool ready)
     {
         return Decision::PlayerUnavailable;
     }
-    if (ready && found->second.Troop == UnitType::None)
+    if (ready && found->second.Seat == Facility::None)
     {
         return Decision::InvalidLoadout;
     }
@@ -261,7 +260,12 @@ Decision MatchRules::Train(PlayerId player, EntityId building, UnitType troop)
     }
     auto& owner = Players.at(player);
     const auto* definition = catalog::Find(catalog::Troops, troop);
-    if (!definition || owner.Troop != troop)
+    if (!definition || owner.Seat != definition->FacilityType)
+    {
+        return Decision::InvalidLoadout;
+    }
+    const auto slot = catalog::TrainingSlotFor(definition->FacilityType, troop);
+    if (slot < 0 || slot >= static_cast<int>(MaxTrainingSlots))
     {
         return Decision::InvalidLoadout;
     }
@@ -273,7 +277,7 @@ Decision MatchRules::Train(PlayerId player, EntityId building, UnitType troop)
     }
 
     auto& facility = found->second;
-    if (facility.Training)
+    if (facility.Training[slot])
     {
         return Decision::Busy;
     }
@@ -287,7 +291,7 @@ Decision MatchRules::Train(PlayerId player, EntityId building, UnitType troop)
     }
 
     owner.StarterTroopSpent = true;
-    facility.Training = TrainingJob{player, troop, definition->Seconds};
+    facility.Training[slot] = TrainingJob{player, troop, definition->Seconds};
     return Decision::Accepted;
 }
 
@@ -306,11 +310,11 @@ Decision MatchRules::Research(PlayerId player, EntityId building, Technology upg
     }
 
     const auto& owner = Players.at(player);
-    if (catalog::ResearchFor(found->second.Type, owner.Troop) != definition)
+    const bool teamWide = definition->RequiredTroop == UnitType::None;
+    if (!teamWide && !catalog::SeatTrains(owner.Seat, definition->RequiredTroop))
     {
         return Decision::InvalidLoadout;
     }
-    const bool teamWide = definition->RequiredTroop == UnitType::None;
     const auto& completed = teamWide ? TeamResearch : owner.Research;
     if (completed.contains(upgrade))
     {
@@ -448,10 +452,13 @@ bool MatchRules::AdvanceOneSecond()
             }
             continue;
         }
-        if (building.Training && --building.Training->Seconds == 0)
+        for (auto& job : building.Training)
         {
-            SpawnUnit(building.Training->Owner, building.Training->Type, entry.first);
-            building.Training.reset();
+            if (job && --job->Seconds == 0)
+            {
+                SpawnUnit(job->Owner, job->Type, entry.first);
+                job.reset();
+            }
         }
         if (building.Research && --building.Research->Seconds == 0)
         {
@@ -478,11 +485,14 @@ Resources MatchRules::GetStarterReserve() const
         const auto& player = entry.second;
         if (!player.StarterBuildingSpent)
         {
-            Add(total, catalog::Find(catalog::Facilities, player.Seat)->Cost);
+            if (const auto* facility = catalog::Find(catalog::Facilities, player.Seat))
+            {
+                Add(total, facility->Cost);
+            }
         }
         if (!player.StarterTroopSpent)
         {
-            Add(total, catalog::Find(catalog::Troops, player.Troop)->Cost);
+            Add(total, catalog::StarterTroopCost(player.Seat));
         }
     }
     return total;
@@ -492,8 +502,12 @@ std::int32_t MatchRules::PopulationUsed(PlayerId player) const
 {
     auto count = std::count_if(Units.begin(), Units.end(), [player](const auto& entry)
         { return entry.second.Owner == player && entry.second.Type != UnitType::Farmer; });
-    count += std::count_if(Buildings.begin(), Buildings.end(), [player](const auto& entry)
-        { return entry.second.Training && entry.second.Training->Owner == player; });
+    count += std::accumulate(Buildings.begin(), Buildings.end(), std::ptrdiff_t{0},
+        [player](std::ptrdiff_t total, const auto& entry)
+        {
+            return total + std::count_if(entry.second.Training.begin(), entry.second.Training.end(),
+                [player](const auto& job) { return job && job->Owner == player; });
+        });
     return static_cast<std::int32_t>(count);
 }
 

@@ -21,6 +21,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Package.ps1 -Confi
 
 ## v0.1.0 本机交付记录
 
+> **注意：** 下面的 `8d7970d0` 记录属于旧的“兵营剑士/枪兵二选一”规则。兵营改为双步兵（剑士+枪兵双训练位）后，这些包不能证明新行为；需要从新提交重新打包、生成新 SHA-256 并重跑验收后再更新“当前发行包”。
+
 - 当前发行包：`.build/packages/Win64/Shipping/20261207T152821Z-8d7970d0/EmpireDota-Win64-Shipping.zip`（261922612 字节）。构建自干净提交 `4365a0a`，UE 5.8.4。ZIP 的 SHA-256：`316DA335D626F4BA0ECA7BF3C9D565126933B9D74EAC3C76B30CF55083D66A5A`。含传输超时后菜单可重连，以及 Front 页仅保留 **Reconnect**（Forget 挪到 Join 页）的命中修正。上一份 `20261206T164151Z-51acd556`（提交 `27384a5`，SHA-256 `FAF54C813D80E0C541EA76171229CF4D7BE46D7620ACCC81A0339AF1EF069BDA`）仍是菜单开房+加入与多数 Shipping 走局证据；更早的 `20261206T142401Z-bb354b72`（提交 `368ab29`）仍是五席画面局证据。
 - `51acd556` Shipping 包已用菜单复验两人房：房主从主菜单开五人房（进程监听 `127.0.0.1:47777`），客机主菜单 **Join by address** 填 `127.0.0.1` / `47777` 后 Enter 连接；两端大厅均为 `2/5 connected`，房主为 P1、客机为 P2。证据：`.build/shipping-room/menu-verify-20261207T214544/`（`both-2of5-lobby.webp`、`NOTES.txt`、UDP 摘录）。未在该包上重跑完整五席画面局。
 - 当前 `8d7970d0` Shipping 包已用主菜单开房+经 `LoopbackRelay` 的 Join（`127.0.0.1:47778`）进到 `2/5`；暂停中继约 60 秒后 Front 仅 **Reconnect**（无 Forget），点 Reconnect 认领回 `2/5` / P2。证据：`.build/shipping-room/transport-udp-shipping-reconnect-20261207T153500/`（`client-timeout-ok.png`、`host-reclaim-ok.png`、`NOTES.txt`）。
@@ -35,9 +37,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Package.ps1 -Confi
 - 本机用 `Scripts/LoopbackRelay.py` 把客户端接到 `127.0.0.1:47778`，再经中继到两人 Development 房主 `47777`；创建暂停文件后双向丢包。客户端在约 60 秒后出现真实 `ConnectionTimeout`，回到主菜单并显示「Connection to the host was lost…」与 **Reconnect to last room**；房主仍保留空出席位。证据：`.build/shipping-room/transport-udp-20261206T154200Z/`。这不是物理拔线或跨机断网。
 - Development 包 `20261207T150901Z-11b56440` 复跑同一中继路径：超时后 Front 仅 **Reconnect**；点 Reconnect 经 `127.0.0.1:47778` 认领回 `2/5`，客机仍为 P2。证据：`.build/shipping-room/transport-udp-dev-reconnect-20261207T151000/`。同一修正已打进并在 Shipping `8d7970d0` 上用菜单复验（见上条）。
 - 最终游戏源版本通过 10 项纯规则测试和 6 项 UE 自动化，包括两种五席阵容、双视角和断线认领。报告：`.build/ue-tests/dd9606b36f7a47eebd7fa3ba3551e239/index.json`。
+- 兵营双步兵改造后（新源码，尚未重新打包）：12 项纯规则测试 12/12 通过；UE 编辑器回归 5/5 通过（`DirectView`、`GrayboxPlaythrough`、`GrayboxCoop`、`RoomLoopback`、`TwoPlayerSmoke`），其中五席混编局兵营先免费出剑士，再在第二槽训练枪兵，两个单位都从同一兵营出生，枪兵对骑兵首击 48。报告：`.build/ue-tests/583e1c5aa0fb4b8f8d90a5d5ca45664a/index.json`。另在编辑器 Development 图形窗口复验：大厅只有一个兵营角色；建造后 `T` 训练剑士、`Y` 训练枪兵，两个训练位同时进行（队伍面板 `2 train`，选中详情同时显示 `Training Swordsman` / `Training Spearman`），首个免费、第二个扣 40F/20W；`U` / `I` 显示两项步兵科技。证据：`.build/gui-smoke/20261209T001500/`（`lobby.png`、`barracks-ready.png`、`after-T.png`、`after-Y.png`、`units.png`）。`8d7970d0` Shipping 包不含此行为，不能作为双步兵发行证据；需要重新打包并重跑五进程菜单局、断线重连和 ZIP 试玩者路径。
 
 ## 对外验收（待实测）
 
 - 两台未安装编辑器的 Windows 机器用同一 Shipping 包，验证双击、开房、加入、重连、结算和回房。
-- 五位真人分别用剑士和枪兵开局，记录首兵、首波、协作、受挫后回补、胜败、总用时与各自帧率/卡顿。
+- 五位真人用兵营双步兵（剑士+枪兵，可同时训练）打一局，记录两种步兵首兵、首波、协作、受挫后回补、胜败、总用时与各自帧率/卡顿。
 - 按[跨机与五人试玩记录](Playtest.md)执行并记录实测证据，再按 [Workplan](Workplan.md) 更新验收状态。本机联机不替代跨机或真人验收。

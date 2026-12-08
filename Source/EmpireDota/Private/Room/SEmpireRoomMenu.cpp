@@ -304,7 +304,6 @@ TSharedRef<SWidget> SEmpireRoomMenu::SettingsPage()
 TSharedRef<SWidget> SEmpireRoomMenu::RoomPage()
 {
     using enum EEmpireFacility;
-    using Troop = EEmpireUnitType;
     const auto Panel = Page(DynamicText([this]()
     {
         const auto* View = Snapshot();
@@ -316,12 +315,12 @@ TSharedRef<SWidget> SEmpireRoomMenu::RoomPage()
         const auto* Player = Controller();
         if (View && View->RequiredPlayers == 1)
         {
-            return Text(TEXT("Choose a troop, then click Ready or press Enter to begin your lesson."));
+            return Text(TEXT("Choose a role, then click Ready or press Enter to begin your lesson. Barracks trains both infantry."));
         }
         return IsHost() && View && View->RequiredPlayers > 1 && Player
             ? FText::FromString(FString::Printf(TEXT("Share this PC's LAN IPv4 or hostname and UDP port %d."),
                 ListenPort(*Player->GetWorld())))
-            : Text(TEXT("Choose a military role. The match starts once every seat is connected and ready."));
+            : Text(TEXT("Choose a military role. Barracks trains both infantry; the first infantry of either type is free."));
     }));
     Panel->AddSlot().AutoHeight().Padding(0, 0, 0, 6)[Label(DynamicText([this]()
     {
@@ -343,12 +342,11 @@ TSharedRef<SWidget> SEmpireRoomMenu::RoomPage()
     Panel->AddSlot().AutoHeight().Padding(0, 2)
     [
         SNew(SUniformGridPanel).SlotPadding(FMargin(3))
-        + SUniformGridPanel::Slot(0, 0)[Role(TEXT("1   Swordsman"), TEXT("Barracks / heavy infantry"), Barracks, Troop::Swordsman)]
-        + SUniformGridPanel::Slot(1, 0)[Role(TEXT("2   Spearman"), TEXT("Same Barracks / counters cavalry"), Barracks, Troop::Spearman)]
-        + SUniformGridPanel::Slot(0, 1)[Role(TEXT("3   Archer"), TEXT("Archery range / ranged support"), ArcheryRange, Troop::Archer)]
-        + SUniformGridPanel::Slot(1, 1)[Role(TEXT("4   Knight"), TEXT("Stable / mobile cavalry"), Stable, Troop::Knight)]
-        + SUniformGridPanel::Slot(0, 2)[Role(TEXT("5   Ram"), TEXT("Workshop / siege"), Workshop, Troop::Ram)]
-        + SUniformGridPanel::Slot(1, 2)[Role(TEXT("6   Guard"), TEXT("Castle / escorts allies"), Castle, Troop::Guard)]
+        + SUniformGridPanel::Slot(0, 0)[Role(TEXT("1   Barracks"), TEXT("Infantry / Swordsman + Spearman"), Barracks)]
+        + SUniformGridPanel::Slot(1, 0)[Role(TEXT("2   Archer"), TEXT("Archery range / ranged support"), ArcheryRange)]
+        + SUniformGridPanel::Slot(0, 1)[Role(TEXT("3   Knight"), TEXT("Stable / mobile cavalry"), Stable)]
+        + SUniformGridPanel::Slot(1, 1)[Role(TEXT("4   Ram"), TEXT("Workshop / siege"), Workshop)]
+        + SUniformGridPanel::Slot(0, 2)[Role(TEXT("5   Guard"), TEXT("Castle / escorts allies"), Castle)]
     ];
     auto ReadyButton = Action(DynamicText([this]()
         { const auto* Me = LocalSeat(); return Text(Me && Me->bReady ? TEXT("Not ready   [Enter]") : TEXT("Ready   [Enter]")); }),
@@ -384,30 +382,29 @@ TSharedRef<SWidget> SEmpireRoomMenu::RoomPage()
 }
 
 TSharedRef<SWidget> SEmpireRoomMenu::Role(const TCHAR* Name, const TCHAR* Description,
-    EEmpireFacility Seat, EEmpireUnitType Troop)
+    EEmpireFacility Seat)
 {
-    auto Button = Action(DynamicText([this, Name, Description, Seat, Troop]()
+    auto Button = Action(DynamicText([this, Name, Description, Seat]()
     {
         const auto* Owner = Occupant(Seat);
         FString Detail(Description);
-        if (Owner && Owner->Troop == Troop)
+        if (Owner && Owner == LocalSeat())
         {
             Detail = FString::Printf(TEXT("P%d   /   %s"), Owner->PlayerId,
                 !Owner->bConnected ? TEXT("reserved") : Owner->bReady ? TEXT("ready") : TEXT("selected"));
         }
-        else if (Owner && Owner != LocalSeat())
+        else if (Owner)
         {
             Detail = TEXT("Seat taken");
         }
         return FText::FromString(FString::Printf(TEXT("%s\n%s"), Name, *Detail));
-    }), FSimpleDelegate::CreateLambda([this, Seat, Troop]()
+    }), FSimpleDelegate::CreateLambda([this, Seat]()
     {
         if (auto* Player = Controller())
         {
             FEmpireCommand Command;
             Command.Kind = EEmpireCommandKind::ChooseLoadout;
             Command.Seat = Seat;
-            Command.Troop = Troop;
             Player->ServerSubmitCommand(Command);
         }
     }));

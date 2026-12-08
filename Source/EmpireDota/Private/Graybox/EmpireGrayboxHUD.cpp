@@ -131,8 +131,8 @@ void AEmpireGrayboxHUD::DrawLobby(const AEmpireGrayboxController& Player, const 
     DrawRect(Accent, (Canvas->ClipX - Width) * 0.5f, Top, Width, 3.0f);
     DrawCentered(TEXT("EMPIRE DOTA"), Top + 19, FLinearColor::White, 2.2f);
     DrawCentered(View.RequiredPlayers == 1 ? TEXT("STONEPASS / TRAINING") : TEXT("STONEPASS / CO-OP"), Top + 61, Accent, 1.05f);
-    DrawCentered(TEXT("1 Swordsman / 2 Spearman (one Barracks seat)    3 Archer"), Top + 95, Muted, 1.1f);
-    DrawCentered(TEXT("4 Knight    5 Ram    6 Guard"), Top + 117, Muted, 1.1f);
+    DrawCentered(TEXT("1 Barracks (Sword + Spear)    2 Archer"), Top + 95, Muted, 1.1f);
+    DrawCentered(TEXT("3 Knight    4 Ram    5 Guard"), Top + 117, Muted, 1.1f);
     DrawCentered(TEXT("Press a number to choose. Enter toggles ready."), Top + 148, FLinearColor::White, 1.1f);
 
     int32 ReadyCount = 0;
@@ -141,7 +141,7 @@ void AEmpireGrayboxHUD::DrawLobby(const AEmpireGrayboxController& Player, const 
     {
         ReadyCount += Seat.bReady ? 1 : 0;
         Team += FString::Printf(TEXT("P%d: %s%s  "), Seat.PlayerId,
-            Seat.Troop == EEmpireUnitType::None ? TEXT("-") : UnitName(Seat.Troop), Seat.bReady ? TEXT("*") : TEXT(""));
+            Seat.Seat == EEmpireFacility::None ? TEXT("-") : SeatRoleName(Seat.Seat), Seat.bReady ? TEXT("*") : TEXT(""));
     }
     DrawCentered(FString::Printf(TEXT("Players %d/%d  |  Ready %d/%d"), View.Players.Num(), View.RequiredPlayers,
         ReadyCount, View.RequiredPlayers), Top + 179, Accent, 1.15f);
@@ -149,7 +149,7 @@ void AEmpireGrayboxHUD::DrawLobby(const AEmpireGrayboxController& Player, const 
     if (const auto* Me = Player.GetLocalPlayerView())
     {
         DrawCentered(FString::Printf(TEXT("You: P%d  /  %s  /  %s"), Me->PlayerId,
-            Me->Troop == EEmpireUnitType::None ? TEXT("No troop selected") : UnitName(Me->Troop),
+            Me->Seat == EEmpireFacility::None ? TEXT("No role selected") : SeatRoleName(Me->Seat),
             Me->bReady ? TEXT("Ready") : TEXT("Not ready")), Top + 235, Good, 1.05f);
     }
 }
@@ -170,7 +170,7 @@ void AEmpireGrayboxHUD::DrawMatch(const AEmpireGrayboxController& Player, const 
     if (const auto* Me = Player.GetLocalPlayerView())
     {
         const FString Status = FString::Printf(TEXT("P%d  %s  |  Slots %d/12  |  %02d:%02d"), Me->PlayerId,
-            UnitName(Me->Troop), Me->PopulationUsed, View.ElapsedSeconds / 60, View.ElapsedSeconds % 60);
+            SeatRoleName(Me->Seat), Me->PopulationUsed, View.ElapsedSeconds / 60, View.ElapsedSeconds % 60);
         float Width, Height;
         GetTextSize(Status, Width, Height, nullptr, 1.15f);
         DrawText(Status, Good, Canvas->ClipX - Width - 16, 12, nullptr, 1.15f);
@@ -238,15 +238,23 @@ void AEmpireGrayboxHUD::DrawMatch(const AEmpireGrayboxController& Player, const 
             if (const auto* Building = View.Buildings.FindByPredicate([Id = State.RuleId](const FEmpireBuildingView& Entry)
                 { return Entry.BuildingId == Id; }))
             {
-                if (Building->TrainingSeconds > 0)
+                for (const auto& Job : Building->TrainingJobs)
                 {
-                    Detail += FString::Printf(TEXT("   Training %s: %ds"), UnitName(Building->TrainingTroop),
-                        Building->TrainingSeconds);
+                    if (Job.Seconds > 0)
+                    {
+                        Detail += FString::Printf(TEXT("   Training %s: %ds"), UnitName(Job.Troop), Job.Seconds);
+                    }
                 }
                 if (Building->ResearchSeconds > 0)
                 {
                     Detail += FString::Printf(TEXT("   %s: %ds"),
                         *ResearchName(Building->Research), Building->ResearchSeconds);
+                }
+                if (const auto* Local = Player.GetLocalPlayerView();
+                    Local && Local->Seat == EEmpireFacility::Barracks && State.Kind == EEmpirePieceKind::Facility &&
+                    State.Facility == EEmpireFacility::Barracks)
+                {
+                    Detail += TEXT("   T Swordsman / Y Spearman");
                 }
                 ResearchDetail = ResearchHint(State, *Building, Player.GetLocalPlayerView(), View);
             }
@@ -256,7 +264,7 @@ void AEmpireGrayboxHUD::DrawMatch(const AEmpireGrayboxController& Player, const 
             Detail = FString::Printf(TEXT("%d units selected"), Player.Selection.Num());
         }
         DrawText(Detail, Good, 16, Bottom + 6, nullptr, 1.16f);
-        const FString Help = FString::Printf(TEXT("F farmer   G army   B build   T train   |   %s"), *ResearchDetail);
+        const FString Help = FString::Printf(TEXT("F farmer   G army   B build   T / Y train   |   %s"), *ResearchDetail);
         DrawText(Help, Muted, 16, Bottom + 29);
         const FString Groups = TEXT("Ctrl+1-9 save group   1-9 recall   double-tap focus");
         float HelpWidth, GroupWidth, Height;
@@ -268,7 +276,7 @@ void AEmpireGrayboxHUD::DrawMatch(const AEmpireGrayboxController& Player, const 
         }
     }
     const auto* Me = Player.GetLocalPlayerView();
-    DrawText(Me && Me->Troop == EEmpireUnitType::Guard
+    DrawText(Me && Me->Seat == EEmpireFacility::Castle
         ? TEXT("WASD pan   Wheel zoom / direct view   Right-click ally to escort   R rally   Space focus")
         : TEXT("WASD pan   Wheel zoom / direct view   Left select   Right order   R rally   Space focus"),
         Muted, 16, Bottom + 50);

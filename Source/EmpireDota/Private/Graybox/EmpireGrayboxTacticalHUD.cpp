@@ -6,6 +6,7 @@
 #include "Graybox/EmpireGrayboxController.h"
 #include "Graybox/EmpireGrayboxPiece.h"
 #include "Graybox/GrayboxMap.h"
+#include "Rules/RulesCatalog.h"
 
 namespace
 {
@@ -59,10 +60,16 @@ FSeatProduction ReadSeatProduction(const FEmpireMatchSnapshot& View, EEmpireFaci
             ++Status.Building;
             Status.NextBuilding = FMath::Min(Status.NextBuilding, Facility.ConstructionSeconds);
         }
-        else if (Facility.TrainingSeconds > 0)
+        else if (!Facility.TrainingJobs.IsEmpty())
         {
-            ++Status.Training;
-            Status.NextTraining = FMath::Min(Status.NextTraining, Facility.TrainingSeconds);
+            Status.Training += Facility.TrainingJobs.Num();
+            for (const auto& Job : Facility.TrainingJobs)
+            {
+                if (Job.Seconds > 0)
+                {
+                    Status.NextTraining = FMath::Min(Status.NextTraining, Job.Seconds);
+                }
+            }
         }
         else
         {
@@ -130,7 +137,7 @@ FCoachPrompt CoachPrompt(const FEmpirePlayerView& Me, const FEmpireSeatRoundStat
     if (Production.Training > 0)
     {
         return {TrainStep, FString::Printf(TEXT("%s ready in %ds. G selects troops when they deploy."),
-            EmpireGraybox::UnitName(Me.Troop), Production.NextTraining)};
+            EmpireGraybox::SeatRoleName(Me.Seat), Production.NextTraining)};
     }
     const bool bDelivered = Stats && (Stats->Delivered.Food > 0 || Stats->Delivered.Wood > 0 || Stats->Delivered.Gold > 0);
     if (!bDelivered && !Me.bStarterBuildingSpent && Production.Building == 0 && Production.Ready == 0)
@@ -148,9 +155,15 @@ FCoachPrompt CoachPrompt(const FEmpirePlayerView& Me, const FEmpireSeatRoundStat
             : FString::Printf(TEXT("Press B, then click an empty plot near HOME for your %s."), EmpireGraybox::FacilityName(Me.Seat));
         return {TEXT("2/4  Construct your production building"), Instruction};
     }
+    if (Me.Seat == EEmpireFacility::Barracks)
+    {
+        return {TrainStep, TEXT("Left-click your Barracks, then T for Swordsman or Y for Spearman.")};
+    }
+    const auto Troop = static_cast<EEmpireUnitType>(empire::rules::catalog::TrainableTroopAt(
+        static_cast<empire::rules::Facility>(Me.Seat), 0));
     return {TrainStep,
         FString::Printf(TEXT("Left-click your %s, then press T to train a %s."), EmpireGraybox::FacilityName(Me.Seat),
-            EmpireGraybox::UnitName(Me.Troop))};
+            EmpireGraybox::UnitName(Troop))};
 }
 }
 
@@ -333,7 +346,7 @@ void AEmpireGrayboxHUD::DrawTacticalPanels(const AEmpireGrayboxController& Playe
         const auto Production = ReadSeatProduction(View, Seat.Seat);
         const bool bMe = Seat.PlayerId == LocalId;
         const FLinearColor Color = !Seat.bConnected ? TacticsMuted : bMe ? TacticsOwn : FLinearColor::White;
-        TextAt(TeamOrigin, FString::Printf(TEXT("P%d %s%s"), Seat.PlayerId, UnitName(Seat.Troop),
+        TextAt(TeamOrigin, FString::Printf(TEXT("P%d %s%s"), Seat.PlayerId, SeatRoleName(Seat.Seat),
             bMe ? TEXT(" (you)") : !Seat.bConnected ? TEXT(" (offline)") : TEXT("")), 9, RowY, 124, Color);
         TextAt(TeamOrigin, FString::FromInt(Army), 140, RowY, 43, Color);
         TextAt(TeamOrigin, DescribeWorker(View, Seat, Worker), 188, RowY, 101, Color);

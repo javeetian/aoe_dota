@@ -87,6 +87,80 @@ constexpr const Definition* Find(const std::array<Definition, Size>& definitions
     return nullptr;
 }
 
+constexpr bool SeatTrains(Facility seat, UnitType troop)
+{
+    const auto* definition = Find(Troops, troop);
+    return definition && definition->FacilityType == seat;
+}
+
+constexpr std::size_t TrainingSlotCount(Facility facility)
+{
+    std::size_t count = 0;
+    for (const auto& troop : Troops)
+    {
+        if (troop.FacilityType == facility)
+        {
+            ++count;
+        }
+    }
+    return count;
+}
+
+constexpr int TrainingSlotFor(Facility facility, UnitType troop)
+{
+    int slot = 0;
+    for (const auto& entry : Troops)
+    {
+        if (entry.FacilityType != facility)
+        {
+            continue;
+        }
+        if (entry.Type == troop)
+        {
+            return slot;
+        }
+        ++slot;
+    }
+    return -1;
+}
+
+constexpr UnitType TrainableTroopAt(Facility facility, int index)
+{
+    int slot = 0;
+    for (const auto& entry : Troops)
+    {
+        if (entry.FacilityType != facility)
+        {
+            continue;
+        }
+        if (slot == index)
+        {
+            return entry.Type;
+        }
+        ++slot;
+    }
+    return UnitType::None;
+}
+
+// The first unit at a seat is free. For a multi-troop seat the displayed
+// reserve is the componentwise envelope so it covers either training choice;
+// it is a planning figure, not a spendable pool.
+constexpr Resources StarterTroopCost(Facility facility)
+{
+    Resources cost;
+    for (const auto& entry : Troops)
+    {
+        if (entry.FacilityType != facility)
+        {
+            continue;
+        }
+        if (entry.Cost.Food > cost.Food) { cost.Food = entry.Cost.Food; }
+        if (entry.Cost.Wood > cost.Wood) { cost.Wood = entry.Cost.Wood; }
+        if (entry.Cost.Gold > cost.Gold) { cost.Gold = entry.Cost.Gold; }
+    }
+    return cost;
+}
+
 constexpr const TechnologyDefinition* ResearchFor(Facility facility, UnitType troop)
 {
     for (const auto& upgrade : Technologies)
@@ -100,15 +174,67 @@ constexpr const TechnologyDefinition* ResearchFor(Facility facility, UnitType tr
     return nullptr;
 }
 
+constexpr int ResearchCount(Facility building, Facility seat)
+{
+    int count = 0;
+    for (const auto& upgrade : Technologies)
+    {
+        if (upgrade.FacilityType != building)
+        {
+            continue;
+        }
+        if (upgrade.RequiredTroop != UnitType::None && !SeatTrains(seat, upgrade.RequiredTroop))
+        {
+            continue;
+        }
+        ++count;
+    }
+    return count;
+}
+
+constexpr const TechnologyDefinition* ResearchForSeat(Facility building, Facility seat, int index)
+{
+    int found = 0;
+    for (const auto& upgrade : Technologies)
+    {
+        if (upgrade.FacilityType != building)
+        {
+            continue;
+        }
+        if (upgrade.RequiredTroop != UnitType::None && !SeatTrains(seat, upgrade.RequiredTroop))
+        {
+            continue;
+        }
+        if (found++ == index)
+        {
+            return &upgrade;
+        }
+    }
+    return nullptr;
+}
+
 constexpr bool CatalogIsConsistent()
 {
     if (Technologies.size() != Troops.size() + 1)
     {
         return false;
     }
+    for (const auto& facility : Facilities)
+    {
+        if (TrainingSlotCount(facility.Type) == 0 || TrainingSlotCount(facility.Type) > MaxTrainingSlots)
+        {
+            return false;
+        }
+    }
     for (const auto& troop : Troops)
     {
-        if (!Find(Facilities, troop.FacilityType) || !ResearchFor(troop.FacilityType, troop.Type))
+        const int slot = TrainingSlotFor(troop.FacilityType, troop.Type);
+        const auto* upgrade = ResearchForSeat(troop.FacilityType, troop.FacilityType, slot);
+        if (!Find(Facilities, troop.FacilityType) || slot < 0 ||
+            slot >= static_cast<int>(MaxTrainingSlots) ||
+            TrainableTroopAt(troop.FacilityType, slot) != troop.Type ||
+            !ResearchFor(troop.FacilityType, troop.Type) || !upgrade ||
+            upgrade->RequiredTroop != troop.Type)
         {
             return false;
         }

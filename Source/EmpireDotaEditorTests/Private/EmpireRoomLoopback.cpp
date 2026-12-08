@@ -58,12 +58,11 @@ bool HasFarmer(UWorld* World, int32 RuleId)
     return false;
 }
 
-void ChooseAndReady(AEmpirePlayerController& Player, EEmpireFacility Seat, EEmpireUnitType Troop)
+void ChooseAndReady(AEmpirePlayerController& Player, EEmpireFacility Seat)
 {
     FEmpireCommand Command;
     Command.Kind = EEmpireCommandKind::ChooseLoadout;
     Command.Seat = Seat;
-    Command.Troop = Troop;
     Player.ServerSubmitCommand(Command);
     Command.Kind = EEmpireCommandKind::SetReady;
     Command.bReady = true;
@@ -212,7 +211,7 @@ public:
             if (!Test.TestTrue(TEXT("A new client controller now owns the same farmer, task, and match"),
                 Guest != OriginalGuest.Get() && Mode->CanCommandUnit(OwningServerController, OldFarmerId) &&
                 !Mode->CanCommandUnit(Host, OldFarmerId) && Mode->GetArena() == OldArena &&
-                Local->FarmerId == OldFarmerId && Seat->Troop == EEmpireUnitType::Archer &&
+                Local->FarmerId == OldFarmerId && Seat->Seat == EEmpireFacility::ArcheryRange &&
                 OldWood.IsValid() && OldWood->GetPiece().ResourceLeft < OldWoodAmount))
             {
                 return Stop();
@@ -273,8 +272,8 @@ public:
             {
                 return Stop();
             }
-            ChooseAndReady(*Guest, EEmpireFacility::Workshop, EEmpireUnitType::Ram);
-            ChooseAndReady(*Host, EEmpireFacility::Castle, EEmpireUnitType::Guard);
+            ChooseAndReady(*Guest, EEmpireFacility::Workshop);
+            ChooseAndReady(*Host, EEmpireFacility::Castle);
             return Next(EStep::RoundTwo, TEXT("a second replicated match with new IDs and roles"));
         }
         case EStep::RoundTwo:
@@ -285,7 +284,7 @@ public:
             }
             Test.TestTrue(TEXT("Second round has fresh rule IDs and a newly selected role on the reclaimed identity"),
                 !GuestView->Units.ContainsByPredicate([this](const auto& Unit) { return Unit.UnitId <= LastEntityId; }) &&
-                GuestView->Buildings[0].BuildingId > LastEntityId && Seat && Seat->Troop == EEmpireUnitType::Ram);
+                GuestView->Buildings[0].BuildingId > LastEntityId && Seat && Seat->Seat == EEmpireFacility::Workshop);
             Test.TestTrue(TEXT("Second round stats begin empty, with no first unit or offline deliveries carried over"),
                 GuestStats->MilitaryProduced == 0 && GuestStats->FirstMilitarySecond == INDEX_NONE &&
                 GuestStats->Delivered.Food == 0 && GuestStats->Delivered.Wood == 0 && GuestStats->Delivered.Gold == 0);
@@ -360,8 +359,8 @@ private:
         HostId = Host->GetMatchPlayerId();
         GuestId = Guest->GetMatchPlayerId();
         HostPort = ServerConnection->GetAddrPort();
-        ChooseAndReady(*Guest, EEmpireFacility::ArcheryRange, EEmpireUnitType::Archer);
-        ChooseAndReady(*Host, EEmpireFacility::Barracks, EEmpireUnitType::Swordsman);
+        ChooseAndReady(*Guest, EEmpireFacility::ArcheryRange);
+        ChooseAndReady(*Host, EEmpireFacility::Barracks);
         return Next(EStep::Start, TEXT("the two-seat match to start"));
     }
 

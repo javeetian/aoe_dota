@@ -29,7 +29,9 @@ if(BUILD_TESTING)
         five_seat_starter
         shared_spending
         research_scopes
-        per_troop_research
+        per_seat_research
+        dual_barracks_slots
+        starter_infantry_reserve
         population_and_cancellation
         farmer_and_disconnect
         match_outcome

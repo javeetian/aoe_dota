@@ -32,12 +32,11 @@ UWorld* FindPIEWorld(ENetMode Mode)
     return nullptr;
 }
 
-void Choose(AEmpirePlayerController& Player, EEmpireFacility Seat, EEmpireUnitType Troop)
+void Choose(AEmpirePlayerController& Player, EEmpireFacility Seat)
 {
     FEmpireCommand Command;
     Command.Kind = EEmpireCommandKind::ChooseLoadout;
     Command.Seat = Seat;
-    Command.Troop = Troop;
     Player.ServerSubmitCommand(Command);
 }
 
@@ -108,8 +107,8 @@ public:
             }
 
             Client->OnCommandResolved.AddDynamic(Probe.Get(), &UEmpireSmokeCommandProbe::Record);
-            Choose(*Host, EEmpireFacility::Barracks, EEmpireUnitType::Swordsman);
-            Choose(*Client, EEmpireFacility::Barracks, EEmpireUnitType::Spearman);
+            Choose(*Host, EEmpireFacility::Barracks);
+            Choose(*Client, EEmpireFacility::Barracks);
             return Next(EStep::DuplicateSeat);
 
         case EStep::DuplicateSeat:
@@ -121,7 +120,7 @@ public:
             {
                 return StopPIE();
             }
-            Choose(*Client, EEmpireFacility::ArcheryRange, EEmpireUnitType::Archer);
+            Choose(*Client, EEmpireFacility::ArcheryRange);
             Ready(*Client);
             Ready(*Host);
             return Next(EStep::Start);
