@@ -336,7 +336,7 @@ FPS。
 
 ## 10. 建议项目目录
 
-当前仓库已落地 Phase 1 骨架（输出在 gitignore 的 `.build/asset_factory/`）：
+当前仓库已落地 Phase 2–6（输出在 gitignore 的 `.build/asset_factory/`）：
 
 ``` text
 tools/asset_factory/
@@ -345,56 +345,63 @@ tools/asset_factory/
 ├── schemas/asset.schema.json
 ├── configs/
 │   ├── france_swordsman.yaml
-│   └── britain_swordsman.yaml
-├── python/build_placeholder.py
-├── blender/export_fbx.py
-└── ue5/import_static_mesh.py
+│   ├── britain_swordsman.yaml
+│   └── france_knight.yaml
+├── python/
+│   ├── build_placeholder.py
+│   ├── generate_candidates.py   # TripoSR + CUDA
+│   ├── score_candidates.py
+│   └── process_mesh.py
+├── blender/
+│   ├── cleanup_mesh.py … lod_builder.py
+│   ├── rig_humanoid.py          # Idle/Walk/Attack/Hit/Death
+│   ├── rig_horse.py             # Horse_Rig_V1
+│   └── rig_mounted.py           # rider + horse dual FBX
+├── ue5/
+│   ├── import_static_mesh.py
+│   ├── import_skeletal_mesh.py
+│   └── assemble_mounted_unit.py
+├── orchestrator/app.py          # FastAPI 本机编排（文件系统任务库）
+└── third_party/TripoSR/         # 本地 clone（gitignore）
 ```
 
-完整 Agent / 队列目录可在 Phase 6 再引入，避免过早搭服务端。
+本机编排不引入 Redis/Celery：用 `.build/asset_factory/_tasks/` + FastAPI。
 
 ## 11. 分阶段实施计划
 
-### Phase 1：打通 Blender → FBX → UE5
+### Phase 1：打通 Blender → FBX → UE5 — **已完成**
 
-暂不接入 AI 3D 生成，先用占位模型验证基础链路： 1. 固定 Blender 版本。
-2. 建立 Blender 后台脚本。 3. 占位模型导入、处理和保存 `.blend`。 4.
-自动导出 FBX。 5. UE5 自动导入。 6. 输出成功/失败报告。
+占位 mesh → Blender FBX → UE 导入 → 游戏内剑士骨骼动画。
 
-**验收：** 无需人工逐项点击即可完成 Blender 处理、FBX 导出和 UE5 导入。
+### Phase 2：接入 AI 3D 生成 — **已落地**
 
-### Phase 2：接入 AI 3D 生成
+默认 **TripoSR**；**NVIDIA CUDA 硬依赖**。命令：`AssetFactory.ps1 -Generate`。
+产出 `candidates/cNN/*.obj` + `candidates/report.json`。无 CUDA 时写入可读
+`generate_report.json` 并失败。
 
-部署并比较候选模型；使用同一组骑士和战马参考图；记录质量、耗时、显存和许可；建立候选评分及抽检流程。
+**验收：** 同一次运行 ≥2 候选 + 对比报告；无 CUDA 失败原因可读。
 
-**验收：** 能自动生成、登记和比较候选模型。
+### Phase 3：模型处理 — **已落地**
 
-### Phase 3：模型处理
+`cleanup → simplify → UV → materials → LOD`；`AssetFactory.ps1 -Process` →
+`processed/` + `stage_report.json`。
 
-完成网格清理、重拓扑/简化、UV、材质贴图、LOD 和自动报告。
+### Phase 4：骨骼与动画 — **已落地**
 
-**验收：** 产出符合项目规范、可导入 UE5 的模型。
+- `Humanoid_Rig_V1`：Idle/Walk/Attack/**Hit/Death**
+- `Horse_Rig_V1`：Idle/Walk/Gallop + `socket_saddle`
+- `france_knight`：`rig_mounted.py` 一键双 FBX
 
-### Phase 4：骨骼与动画
+### Phase 5：UE5 组装 + 游戏内骑士 — **已落地**
 
-建立人形和马匹标准骨架；完成绑定、骑乘姿态、移动/攻击/受击/死亡动画；验证两套骨架同步。
+路径 `/Game/Units/France/Knight/`（`SK_france_knight_horse|rider`，
+`Anim/Horse|Rider/`）。游戏侧双 `SkeletalMeshComponent`（马为根、骑手挂鞍点）；
+缺失回退 graybox `Knight()`。
 
-**验收：** 骑士与战马可正确绑定、播放动画并导入 UE5。
+### Phase 6：全自动编排 — **已落地**
 
-### Phase 5：UE5 组装
-
-自动导入模型、配置 Skeleton/Physics Asset/LOD、导入动画、创建组合
-Actor/Blueprint、配置 Socket 和测试关卡。
-
-**验收：** UE5 中可正确显示、播放动画和运行组合单位。
-
-### Phase 6：全自动编排
-
-接入任务队列、Agent、版本库、失败重试、自动 QA
-和性能测试，生成完整生产报告。
-
-**验收：** 从需求输入到 UE5
-资产候选入库可自动执行，并保留版本和质量记录。
+FastAPI：`POST /api/assets`、任务查询/重试、版本与报告、`publish`。
+`AssetFactory.ps1 -Pipeline`：Generate→Process→Rig→ImportUe→Assemble。
 
 ## 12. 配置与接口建议
 
@@ -460,27 +467,25 @@ CPU、GPU、显存和系统内存 - 游戏最低目标硬件 - 目标分辨率�
 最终贴图规格和美术标准 - 是否允许最终人工审核 - AI
 生成模型采用本地部署还是云端服务
 
-## 14. 第一阶段开工顺序
-
-不要一开始就开发完整 Agent 系统。仓库内已按此顺序落地 Phase 1 骨架（见
-`tools/asset_factory/`）：
-
-1.  固定 UE 5.8；Blender 可选（有则导出 FBX，无则先用 OBJ 占位）。
-2.  建立**分国家**配置与法兰西剑士占位模型（纯 Python 可重复生成）。
-3.  Blender 后台脚本：OBJ → `.blend` / FBX。
-4.  UE Editor Python：导入静态网格到 `/Game/Units/{Nation}/{Unit}`。
-5.  用第二个国家的同名兵种（如 `britain_swordsman`）确认路径与配色隔离。
-6.  链路稳定后：换灰盒外观 → 标准 Humanoid 骨架与动画 → 再做骑乘双骨架。
-7.  最后才接 AI 3D 生成与完整 Agent / 队列。
+## 14. 常用命令与骑士验收
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\AssetFactory.ps1 -Asset france_swordsman -Rig -ImportUe
-powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\AssetFactory.ps1 -Asset britain_swordsman -Rig -ImportUe
+# CUDA + TripoSR（需 Python 3.11/3.12 CUDA torch）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\AssetFactory.ps1 -Asset france_swordsman -Generate
+
+# 处理 / 绑骨 / 骑士双 FBX
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\AssetFactory.ps1 -Asset france_swordsman -Process
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\AssetFactory.ps1 -Asset france_knight -Rig -ImportUe -Assemble
+
+# 全链路
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\AssetFactory.ps1 -Asset france_knight -Pipeline
+
+# 本机编排 API
+pip install -r tools/asset_factory/orchestrator/requirements.txt
+python -m uvicorn app:app --app-dir tools/asset_factory/orchestrator --port 8765
 ```
 
-已导入内容：各国 `SK_*_swordsman`、共享骨架命名 `Humanoid_Rig_V1` 导出的 Idle/Walk/Attack（`Anim/AS_*`）。对局中友好剑士优先播骨骼动画；缺失时回退静态网格再回退 graybox。`Empire.VisualNation` 默认 `France`。
-
-**第一阶段完成标准：** 占位 mesh → Blender 骨骼 FBX → UE Skeletal Mesh/动画导入 → 游戏内可播放 Idle/Walk/Attack。
+**骑士游戏验收：** 选法国 → Stable → 造骑士 → 场上可见骑乘骨骼动画（Idle/Walk·Gallop/Attack）。缺失内容时回退 graybox。
 
 ## 15. 总结
 
