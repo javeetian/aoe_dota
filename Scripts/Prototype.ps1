@@ -17,6 +17,11 @@ param(
 
     [string] $Address = '127.0.0.1',
 
+    [ValidateRange(0, 65535)]
+    [int] $ApiPort = 0,
+
+    [string] $ApiToken = '',
+
     [switch] $Rapid
 )
 
@@ -127,6 +132,12 @@ if ($Action -ne 'Menu') {
 $Arguments += @('-game', '-windowed', '-ResX=1280', '-ResY=800', '-NoSplash')
 if ($Action -eq 'Host') {
     $Arguments += "-port=$Port"
+}
+if ($ApiPort -gt 0) {
+    $Arguments += "-EmpireApiPort=$ApiPort"
+    if ($ApiToken) {
+        $Arguments += "-EmpireApiToken=$ApiToken"
+    }
 }
 $Game = Start-Process -FilePath $Editor -ArgumentList $Arguments -WorkingDirectory $Root -PassThru
 Write-Host "Empire Dota $Action started (PID $($Game.Id)); logs: $Root\Saved\Logs"

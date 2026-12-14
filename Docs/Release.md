@@ -24,10 +24,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Package.ps1 -Confi
 - 当前 Shipping ZIP：`.build/packages/Win64/Shipping/20261208T161832Z-1dd1b045/EmpireDota-Win64-Shipping.zip`（261,921,412 字节），构建自干净提交 `f13249c`，UE 5.8.4；SHA-256 `3969ACBD3A6F6170F8EF912C08607DCECFE9A3B4E932F54DA691D246491EB95F`。
 - Development 包 `20261208T161526Z-c87bfb84` 同为 `f13249c`；`PackagedSmoke` 用两对真实 Development EXE 通过 Victory 和 Defeat，回房重赛正常。日志：`.build/packaged-smoke/20261208T161649Z-34ebf41c/`。
 - 新 Shipping 包五进程菜单局：`5/5 connected`，P1 Infantry / P2 Archer / P3 Knight / P4 Ram / P5 Guard，`00:18` 开局。P2 在 `00:21` 主动离房，房主 `00:27` 显示 `4/5`、P2 Archer (offline)，对局继续；Front 仅 Reconnect，`01:39` 认领回 `5/5` 和 P2 Archer，其余席位未中断。证据：`.build/shipping-room/dual-infantry-1dd1b045-20261209T004501/`。
+- 同一 Shipping 包另用五个图形进程开正式局，弓兵、骑士、冲车席位的农民分别交木材、食物、金矿。房主实建兵营，`01:59` 同时训练剑士和枪兵，客机也显示两项训练并行，`02:15` 房主看到两兵均已出场，`04:11` 见两项军事科技均已完成。骑士客机进出农民第一人称而采集任务继续；近卫客机第一人称移动农民，房主俯视见位置同步；弓兵客机能定位近卫的集结标记。证据：`.build/shipping-room/dual-infantry-1dd1b045-rematch-20261214/`。
 - 新 ZIP 按试玩者路径解压到干净目录后，根目录 `EmpireDota.exe` 可启动；Solo training 大厅显示单个 Barracks 角色（Swordsman + Spearman），进入石脊关后为 `P1 Infantry`；`F` + 右键木材使共享木材 `50→60`、教学推进到 `2/4`。证据：`.build/zip-smoke/dual-infantry-1dd1b045-20261209T005159/`。
 - 编辑器 Development 图形窗口完成双步兵冒烟：建造 Barracks 后 `T` 训练剑士、`Y` 训练枪兵，两个训练位同时进行（队伍面板 `2 train`，选中详情同时显示 `Training Swordsman` / `Training Spearman`），首个免费、第二个扣 40F/20W；`U` / `I` 分别显示两项步兵科技。证据：`.build/gui-smoke/20261209T001500/`。
 - 纯规则 12/12、UE 自动化 5/5 通过；报告 `.build/ue-tests/583e1c5aa0fb4b8f8d90a5d5ca45664a/index.json`。
-- 仍未完成：跨机、物理断网、五位真人。本机证据不替代这些；Shipping 包未单独在图形窗口里建造并训练两种步兵，双训练由编辑器 GUI、纯规则和 UE 混编覆盖。
+- 仍未完成：跨机、物理断网、五位真人。本机证据不替代这些。
 
 ## v0.1.0 本机交付记录
 

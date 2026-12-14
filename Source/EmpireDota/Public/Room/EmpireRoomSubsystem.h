@@ -32,9 +32,12 @@ public:
     void ToggleMatchMenu();
     void DismissMatchMenu() { bMatchMenuOpen = false; }
 
+    void HostTraining() { Host(true); }
+    void HostLanRoom() { Host(false); }
     bool Join(const FString& Host, const FString& Port);
     bool Reconnect();
     void LeaveToFront();
+    const FString& GetStatus() const { return Status; }
 
 private:
     friend class AEmpirePlayerController;

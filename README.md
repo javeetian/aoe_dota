@@ -12,6 +12,7 @@
 - [首发版软件架构](Docs/Architecture.md)
 - [Workplan：里程碑、依赖与验收](Docs/Workplan.md)
 - [启动、试玩和开发工作流程](Docs/Workflow.md)
+- [本机 Agent API（AI / 脚本控制）](Docs/AgentApi.md)
 - [Windows 打包、运行与验收](Docs/Release.md)
 
 ## 启动试玩
