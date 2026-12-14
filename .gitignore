@@ -6,3 +6,7 @@ DerivedDataCache/
 Intermediate/
 Saved/
 *.sln
+
+**/__pycache__/
+*.py[cod]
+
