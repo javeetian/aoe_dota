@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EmpireDotaAssetJob",
+  "type": "object",
+  "required": ["asset", "parts", "qa"],
+  "properties": {
+    "asset": {
+      "type": "object",
+      "required": ["id", "nation", "unit", "category"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+        "display_name": { "type": "string" },
+        "nation": { "type": "string" },
+        "unit": {
+          "type": "string",
+          "enum": ["farmer", "swordsman", "spearman", "archer", "knight", "ram", "guard"]
+        },
+        "category": {
+          "type": "string",
+          "enum": ["infantry", "ranged", "cavalry", "siege", "support"]
+        },
+        "style_reference": { "type": "string" }
+      }
+    },
+    "parts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "type"],
+        "properties": {
+          "id": { "type": "string" },
+          "type": { "type": "string", "enum": ["humanoid", "horse", "prop"] },
+          "rig_template": { "type": "string" }
+        }
+      }
+    },
+    "generation": {
+      "type": "object",
+      "properties": {
+        "mode": { "type": "string", "enum": ["placeholder", "ai_candidate"] },
+        "candidates": { "type": "integer", "minimum": 1 },
+        "preserve_original": { "type": "boolean" }
+      }
+    },
+    "blender": {
+      "type": "object",
+      "properties": {
+        "background": { "type": "boolean" },
+        "save_blend": { "type": "boolean" },
+        "export_format": { "type": "string", "enum": ["fbx", "obj"] }
+      }
+    },
+    "ue5": {
+      "type": "object",
+      "properties": {
+        "content_path": { "type": "string" },
+        "import_static_mesh": { "type": "boolean" },
+        "import_skeletal_mesh": { "type": "boolean" },
+        "create_lods": { "type": "boolean" }
+      }
+    },
+    "qa": {
+      "type": "object",
+      "required": ["require_mesh_check"],
+      "properties": {
+        "require_mesh_check": { "type": "boolean" },
+        "require_rig_check": { "type": "boolean" },
+        "require_animation_check": { "type": "boolean" },
+        "require_ue_import_check": { "type": "boolean" },
+        "max_triangles_lod0": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

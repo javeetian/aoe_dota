@@ -1,0 +1,35 @@
+asset:
+  id: britain_swordsman
+  display_name: British Swordsman
+  nation: britain
+  unit: swordsman
+  category: infantry
+  style_reference: aoe2_de_style_inspired
+
+parts:
+  - id: body
+    type: humanoid
+    rig_template: Humanoid_Rig_V1
+
+generation:
+  mode: placeholder
+  candidates: 1
+  preserve_original: true
+
+blender:
+  background: true
+  save_blend: true
+  export_format: fbx
+
+ue5:
+  content_path: /Game/Units/Britain/Swordsman
+  import_static_mesh: true
+  import_skeletal_mesh: false
+  create_lods: false
+
+qa:
+  require_mesh_check: true
+  require_rig_check: false
+  require_animation_check: false
+  require_ue_import_check: false
+  max_triangles_lod0: 2000

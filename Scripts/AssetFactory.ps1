@@ -1,0 +1,127 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)]
+    [string] $Asset = 'france_swordsman',
+
+    [switch] $Blender,
+
+    [switch] $ImportUe,
+
+    [string] $EngineRoot,
+
+    [string] $BlenderPath
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$Root = Split-Path -Parent $PSScriptRoot
+$Factory = Join-Path $Root 'tools\asset_factory'
+$Config = Join-Path $Factory "configs\$Asset.yaml"
+if (-not (Test-Path -LiteralPath $Config)) {
+    throw "Missing asset config: $Config"
+}
+
+$Python = Get-Command python -ErrorAction SilentlyContinue
+if (-not $Python) {
+    throw 'Python was not found on PATH.'
+}
+
+$Stamp = Get-Date -Format 'yyyyMMddTHHmmss'
+$Out = Join-Path $Root ".build\asset_factory\$Asset\$Stamp"
+New-Item -ItemType Directory -Force -Path $Out | Out-Null
+
+Write-Host "Building placeholder mesh for $Asset -> $Out"
+& $Python.Source (Join-Path $Factory 'python\build_placeholder.py') --config $Config --out $Out
+if ($LASTEXITCODE -ne 0) {
+    throw "Placeholder mesh build failed (exit $LASTEXITCODE)."
+}
+
+$Obj = Get-ChildItem -LiteralPath (Join-Path $Out 'mesh') -Filter '*.obj' | Select-Object -First 1
+if (-not $Obj) {
+    throw "OBJ was not produced under $Out\mesh"
+}
+
+function Resolve-Blender {
+    if ($BlenderPath) {
+        return $BlenderPath
+    }
+    if ($env:BLENDER_PATH -and (Test-Path -LiteralPath $env:BLENDER_PATH)) {
+        return $env:BLENDER_PATH
+    }
+    $Candidates = @(
+        'C:\Program Files\Blender Foundation\Blender 4.5\blender.exe'
+        'C:\Program Files\Blender Foundation\Blender 4.4\blender.exe'
+        'C:\Program Files\Blender Foundation\Blender 4.3\blender.exe'
+        'C:\Program Files\Blender Foundation\Blender 4.2\blender.exe'
+        'C:\Program Files\Blender Foundation\Blender 4.1\blender.exe'
+        'C:\Program Files\Blender Foundation\Blender 3.6\blender.exe'
+    )
+    foreach ($Candidate in $Candidates) {
+        if (Test-Path -LiteralPath $Candidate) {
+            return $Candidate
+        }
+    }
+    $OnPath = Get-Command blender -ErrorAction SilentlyContinue
+    if ($OnPath) {
+        return $OnPath.Source
+    }
+    return $null
+}
+
+if ($Blender) {
+    $BlenderExe = Resolve-Blender
+    if (-not $BlenderExe) {
+        throw 'Blender not found. Install Blender or pass -BlenderPath / set BLENDER_PATH.'
+    }
+    $Fbx = Join-Path $Out "mesh\$Asset.fbx"
+    $Blend = Join-Path $Out "mesh\$Asset.blend"
+    $ExportScript = Join-Path $Factory 'blender\export_fbx.py'
+    Write-Host "Exporting FBX with $BlenderExe"
+    & $BlenderExe --background --python $ExportScript -- --obj $Obj.FullName --out $Fbx --blend $Blend
+    if ($LASTEXITCODE -ne 0) {
+        throw "Blender FBX export failed (exit $LASTEXITCODE)."
+    }
+}
+
+if ($ImportUe) {
+    $Project = Join-Path $Root 'EmpireDota.uproject'
+    $Association = (Get-Content -LiteralPath $Project -Raw | ConvertFrom-Json).EngineAssociation
+    function Resolve-Engine {
+        if ($EngineRoot) { $Candidates = @($EngineRoot) }
+        elseif ($env:UE_ROOT) { $Candidates = @($env:UE_ROOT) }
+        else {
+            $Candidates = @(
+                (Get-ItemPropertyValue -Path "HKLM:\SOFTWARE\EpicGames\Unreal Engine\$Association" `
+                    -Name InstalledDirectory -ErrorAction SilentlyContinue)
+                (Join-Path $env:ProgramFiles "Epic Games\UE_$Association")
+                (Join-Path $env:USERPROFILE "Epic Games\UE_$Association")
+            )
+        }
+        foreach ($Candidate in $Candidates) {
+            $EditorCmd = Join-Path $Candidate 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
+            if ($Candidate -and (Test-Path -LiteralPath $EditorCmd)) {
+                return (Resolve-Path -LiteralPath $Candidate).Path
+            }
+        }
+        throw "Unreal Engine $Association not found. Set UE_ROOT or pass -EngineRoot."
+    }
+
+    $UE = Resolve-Engine
+    $EditorCmd = Join-Path $UE 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
+    $ImportScript = Join-Path $Factory 'ue5\import_static_mesh.py'
+    $Report = Get-Content -LiteralPath (Join-Path $Out 'report.json') -Raw | ConvertFrom-Json
+    $Dest = $Report.ue_content_path
+    Write-Host "Importing into UE content path $Dest"
+    & $EditorCmd $Project -Unattended -NoSound -NoSplash -stdout `
+        "-ExecutePythonScript=$ImportScript" `
+        "-AssetFactoryObj=$($Obj.FullName)" `
+        "-AssetFactoryDest=$Dest" `
+        "-AssetFactoryReport=$Out\ue_import_report.json"
+    if ($LASTEXITCODE -ne 0) {
+        throw "UE import failed (exit $LASTEXITCODE). Ensure PythonScriptPlugin is enabled."
+    }
+}
+
+Write-Host "Asset factory done: $Out"
+Get-Content -LiteralPath (Join-Path $Out 'report.md')

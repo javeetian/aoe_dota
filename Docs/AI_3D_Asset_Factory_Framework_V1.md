@@ -4,7 +4,8 @@
 **日期：** 2026-12-14\
 **目标引擎：** Unreal Engine 5\
 **建模工具：** Blender\
-**首个示范资产：** 法兰西皇家重骑兵（骑士 + 战马）
+**首个示范资产：** 法兰西剑士（单人步兵占位，打通管线）\
+**后续示范：** 法兰西皇家重骑兵（骑士 + 战马，双骨架）
 
 ## 1. 项目目标
 
@@ -13,18 +14,21 @@
 候选模型，经过 Blender 自动处理、骨骼动画制作、UE5
 导入组装和质量验收，最终形成可在自研游戏中使用的真实 3D 资产。
 
+游戏按**国家**区分外观：同一逻辑兵种（剑士、骑士等）在不同国家有独立模型与配色，内容路径为
+`/Game/Units/{Nation}/{Unit}/`。运行时选国与玩法绑定后接入；资产工厂从第一天就按国家键生产，避免事后拆分。
+
 ### 已确定条件
 
   项目         方案
   ------------ ----------------------------------------
-  游戏引擎     Unreal Engine 5
-  游戏类型     自研 RTS
+  游戏引擎     Unreal Engine 5.8
+  游戏类型     自研 RTS（分国家）
   镜头         AoE2 风格斜 45°视角 + 自由旋转 3D 视角
   同屏规模     数百个单位
-  自动化目标   全自动流水线
+  自动化目标   阶段化流水线（先可重复，再提高无人值守比例）
   风格参考     Age of Empires II: Definitive Edition
-  首个资产     法兰西皇家重骑兵，包含骑士和战马
-  建模自动化   Blender Python API、后台模式
+  首个资产     法兰西剑士（infantry / swordsman）
+  建模自动化   Blender Python API、后台模式；无 Blender 时先出 OBJ 占位
 
 **范围说明：** 本项目为自研游戏制作真正的 3D 模型，不是制作 AoE2:DE
 模组；不需要 SLD、16 方向精灵图、DAT 文件或 AoE2 模组导出。
@@ -129,19 +133,38 @@ Python 是编辑器侧工具，不是游戏运行时功能。
 -   记录生成模型、模型版本、参数、输入参考图、脚本版本和许可证。
 -   保留失败日志，支持复现和阶段级重试。
 
-## 4. 首个资产：法兰西皇家重骑兵
+## 4. 国家与首个资产
 
-### 4.1 美术方向
+### 4.1 国家键
 
-采用受 AoE2:DE 启发的风格化写实 RTS
-美术方向，重点是远距离轮廓清楚、阵营颜色明确、细节层级合理。
+每个国家维护独立配色与造型变体。工厂配置见
+`tools/asset_factory/nations.yaml` 与 `configs/<nation>_<unit>.yaml`。
 
-建议设计： - 骑士：封闭式头盔、金属盔甲、锁子甲或板甲。 -
-服装：蓝色与金色的法兰西王室风格纹章披袍。 -
-纹章：可使用百合花（fleur-de-lis）作为设计元素。 -
-装备：盾牌、剑或长枪。 - 战马：战马体型，配备马鞍、缰绳和蓝金配色马铠。
+同一 `unit`（如 `swordsman`）在 `france` / `britain` / …
+下各有一份资产；禁止把“换材质颜色”当作唯一差异的长期方案——轮廓、盔甲形制和挂件也应随国家变化，配色只是第一阶段占位手段。
 
-### 4.2 骑士和战马分开制作
+建议 UE 目录：
+
+``` text
+/Game/Units/
+├── France/Swordsman/
+├── France/Knight/          # 后期：Rider + Horse
+├── Britain/Swordsman/
+└── ...
+```
+
+### 4.2 Phase 1 首个资产：法兰西剑士
+
+单人步兵、单骨架（后续再绑），先打通 **占位 mesh → 报告 →（可选）Blender FBX → UE 静态网格导入**。
+
+美术方向：受 AoE2:DE 启发的风格化写实 RTS；远距离轮廓清楚；法兰西蓝金主次色。盾牌与短剑作为道具块，不先做独立 Socket。
+
+对照配置：`tools/asset_factory/configs/france_swordsman.yaml`。可用
+`britain_swordsman` 验证“同兵种、不同国家”路径是否隔离。
+
+### 4.3 后续示范：法兰西皇家重骑兵
+
+骑士与战马**分开制作**，再在 UE 组合。
 
 **Horse 组件：** 马身、头部、四肢、马铠、马鞍、缰绳、Horse
 Skeleton，以及马匹移动和受击动画。
@@ -153,7 +176,7 @@ Skeleton，以及骑乘姿态和骑士动作动画。
 UE5 中使用一个 Actor 组合两个 Skeletal Mesh
 Component。骑士附着在马鞍挂点，武器和盾牌使用 Socket 挂接。
 
-### 4.3 初始动画清单
+初始动画清单：
 
   类别   动画
   ------ --------------------------------------------
@@ -162,7 +185,7 @@ Component。骑士附着在马鞍挂点，武器和盾牌使用 Socket 挂接。
   战斗   Sword Attack 或 Lance Attack
   反馈   Hit、Death
 
-骑乘动作必须考虑骑士和马匹的同步。普通站立人形动画不能直接作为骑乘动画使用，应建立专门的骑乘姿态和动画方案。
+骑乘动作必须考虑骑士和马匹的同步。普通站立人形动画不能直接作为骑乘动画使用。
 
 ## 5. AI 3D 生成
 
@@ -313,51 +336,22 @@ FPS。
 
 ## 10. 建议项目目录
 
+当前仓库已落地 Phase 1 骨架（输出在 gitignore 的 `.build/asset_factory/`）：
+
 ``` text
-AI_3D_Asset_Factory/
-├── backend/
-│   ├── main.py
-│   ├── api.py
-│   ├── orchestrator.py
-│   ├── task_queue.py
-│   └── database.py
-├── agents/
-│   ├── director_agent.py
-│   ├── design_agent.py
-│   ├── model_agent.py
-│   ├── texture_agent.py
-│   ├── rig_agent.py
-│   ├── animation_agent.py
-│   └── qa_agent.py
-├── blender/
-│   ├── workers/
-│   └── templates/
-│       ├── humanoid_rig.blend
-│       └── horse_rig.blend
-├── ue5/
-│   ├── import_assets.py
-│   ├── build_materials.py
-│   ├── setup_skeleton.py
-│   ├── setup_physics.py
-│   ├── setup_lod.py
-│   ├── build_blueprints.py
-│   └── validate_assets.py
-├── schemas/
+tools/asset_factory/
+├── README.md
+├── nations.yaml
+├── schemas/asset.schema.json
 ├── configs/
-├── assets/
-│   ├── concepts/
-│   ├── generated/
-│   └── library/
-├── output/
-│   ├── blend/
-│   ├── fbx/
-│   ├── textures/
-│   └── reports/
-├── tests/
-├── docker/
-├── requirements.txt
-└── README.md
+│   ├── france_swordsman.yaml
+│   └── britain_swordsman.yaml
+├── python/build_placeholder.py
+├── blender/export_fbx.py
+└── ue5/import_static_mesh.py
 ```
+
+完整 Agent / 队列目录可在 Phase 6 再引入，避免过早搭服务端。
 
 ## 11. 分阶段实施计划
 
@@ -468,19 +462,23 @@ CPU、GPU、显存和系统内存 - 游戏最低目标硬件 - 目标分辨率�
 
 ## 14. 第一阶段开工顺序
 
-不要一开始就开发完整 Agent 系统。建议按以下顺序推进：
+不要一开始就开发完整 Agent 系统。仓库内已按此顺序落地 Phase 1 骨架（见
+`tools/asset_factory/`）：
 
-1.  固定 Blender 与 UE5 版本。
-2.  建立简单骑士和马匹占位模型。
-3.  Blender 后台脚本完成导入、保存和导出。
-4.  UE5 自动化脚本完成 FBX 导入。
-5.  创建骑士 + 马匹组合 Actor。
-6.  验证两个 Skeletal Mesh Component 的挂接位置。
-7.  加入最简单的马匹移动和骑士骑乘姿态动画。
-8.  建立自动报告和失败退出码。
-9.  链路稳定后再接入 AI 3D 生成。
+1.  固定 UE 5.8；Blender 可选（有则导出 FBX，无则先用 OBJ 占位）。
+2.  建立**分国家**配置与法兰西剑士占位模型（纯 Python 可重复生成）。
+3.  Blender 后台脚本：OBJ → `.blend` / FBX。
+4.  UE Editor Python：导入静态网格到 `/Game/Units/{Nation}/{Unit}`。
+5.  用第二个国家的同名兵种（如 `britain_swordsman`）确认路径与配色隔离。
+6.  链路稳定后：换灰盒外观 → 标准 Humanoid 骨架与动画 → 再做骑乘双骨架。
+7.  最后才接 AI 3D 生成与完整 Agent / 队列。
 
-**第一阶段完成标准：** 可重复执行的 Blender → FBX → UE5 自动化链路。
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\AssetFactory.ps1 -Asset france_swordsman
+```
+
+**第一阶段完成标准：** 可重复执行的占位 mesh（及可选 Blender FBX）→
+UE 导入报告；国家键进入内容路径。
 
 ## 15. 总结
 
@@ -489,8 +487,8 @@ CPU、GPU、显存和系统内存 - 游戏最低目标硬件 - 目标分辨率�
 
 核心路线：
 
-**AI 生成候选模型 → Blender Python 自动处理 → 标准骨架与动画 → FBX 导出
-→ UE5 自动导入组装 → QA 验收 → 资产版本入库。**
+**分国家需求 → AI 生成候选模型 → Blender Python 自动处理 → 标准骨架与动画
+→ FBX 导出 → UE5 自动导入组装 → QA 验收 → 资产版本入库。**
 
-优先打通 Blender 到 UE5 的自动化链路，再接入 AI 3D 生成和完整 Agent
-编排。首个法兰西皇家重骑兵应将骑士与战马拆分为两个独立骨架组件，建立可复用的人形和马匹标准。面向数百单位场景，LOD、动画预算和目标硬件性能测试必须纳入资产生产标准。
+优先打通步兵占位管线并保证国家间资产隔离，再扩展到骑乘双骨架与 AI
+生成。面向数百单位场景，共享 Skeleton、LOD 与动画预算必须纳入生产标准。

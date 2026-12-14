@@ -14,5 +14,11 @@
       "Type": "Editor",
       "LoadingPhase": "PostEngineInit"
     }
+  ],
+  "Plugins": [
+    {
+      "Name": "PythonScriptPlugin",
+      "Enabled": true
+    }
   ]
 }

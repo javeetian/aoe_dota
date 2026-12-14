@@ -1,0 +1,28 @@
+# Nation kits for RTS unit visuals. Gameplay nation pick comes later;
+# asset IDs and content paths already key by nation so models stay distinct.
+nations:
+  france:
+    display_name: France
+    primary: [43, 107, 178]
+    secondary: [248, 198, 88]
+    accent: [202, 222, 226]
+  britain:
+    display_name: Britain
+    primary: [160, 57, 48]
+    secondary: [202, 222, 226]
+    accent: [248, 198, 88]
+  china:
+    display_name: China
+    primary: [196, 48, 43]
+    secondary: [248, 198, 88]
+    accent: [43, 48, 57]
+  holy_roman:
+    display_name: Holy Roman Empire
+    primary: [43, 48, 57]
+    secondary: [248, 198, 88]
+    accent: [160, 57, 48]
+  saracen:
+    display_name: Saracens
+    primary: [54, 140, 123]
+    secondary: [248, 198, 88]
+    accent: [202, 189, 154]
