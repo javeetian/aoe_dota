@@ -50,6 +50,8 @@ function Resolve-Blender {
         return $env:BLENDER_PATH
     }
     $Candidates = @(
+        'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe'
+        'C:\Program Files\Blender Foundation\Blender 5.0\blender.exe'
         'C:\Program Files\Blender Foundation\Blender 4.5\blender.exe'
         'C:\Program Files\Blender Foundation\Blender 4.4\blender.exe'
         'C:\Program Files\Blender Foundation\Blender 4.3\blender.exe'
@@ -69,6 +71,7 @@ function Resolve-Blender {
     return $null
 }
 
+$MeshForUe = $Obj.FullName
 if ($Blender) {
     $BlenderExe = Resolve-Blender
     if (-not $BlenderExe) {
@@ -82,6 +85,16 @@ if ($Blender) {
     if ($LASTEXITCODE -ne 0) {
         throw "Blender FBX export failed (exit $LASTEXITCODE)."
     }
+    if (-not (Test-Path -LiteralPath $Fbx)) {
+        throw "FBX was not written: $Fbx"
+    }
+    $MeshForUe = $Fbx
+    $ReportPath = Join-Path $Out 'report.json'
+    $ReportObj = Get-Content -LiteralPath $ReportPath -Raw | ConvertFrom-Json
+    if (-not $ReportObj.files) { $ReportObj | Add-Member -NotePropertyName files -NotePropertyValue (@{}) }
+    $ReportObj.files | Add-Member -NotePropertyName fbx -NotePropertyValue $Fbx -Force
+    $ReportObj.files | Add-Member -NotePropertyName blend -NotePropertyValue $Blend -Force
+    $ReportObj | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
 }
 
 if ($ImportUe) {
@@ -112,14 +125,27 @@ if ($ImportUe) {
     $ImportScript = Join-Path $Factory 'ue5\import_static_mesh.py'
     $Report = Get-Content -LiteralPath (Join-Path $Out 'report.json') -Raw | ConvertFrom-Json
     $Dest = $Report.ue_content_path
-    Write-Host "Importing into UE content path $Dest"
-    & $EditorCmd $Project -Unattended -NoSound -NoSplash -stdout `
-        "-ExecutePythonScript=$ImportScript" `
-        "-AssetFactoryObj=$($Obj.FullName)" `
-        "-AssetFactoryDest=$Dest" `
-        "-AssetFactoryReport=$Out\ue_import_report.json"
+    $UeReport = Join-Path $Out 'ue_import_report.json'
+    $JobPath = Join-Path $Out 'ue_import_job.json'
+    $JobJson = @{
+        mesh = $MeshForUe
+        destination = $Dest
+        report = $UeReport
+    } | ConvertTo-Json
+    [System.IO.File]::WriteAllText($JobPath, $JobJson, [System.Text.UTF8Encoding]::new($false))
+    Write-Host "Importing $MeshForUe into UE content path $Dest"
+    & $EditorCmd "`"$Project`"" -Unattended -NullRHI -NoSound -NoSplash -stdout `
+        "-ExecutePythonScript=`"$ImportScript`"" `
+        "-AssetFactoryJob=`"$JobPath`""
     if ($LASTEXITCODE -ne 0) {
         throw "UE import failed (exit $LASTEXITCODE). Ensure PythonScriptPlugin is enabled."
+    }
+    if (-not (Test-Path -LiteralPath $UeReport)) {
+        throw "UE import did not write $UeReport"
+    }
+    $Ue = Get-Content -LiteralPath $UeReport -Raw | ConvertFrom-Json
+    if (-not $Ue.ok) {
+        throw "UE import reported failure. See $UeReport"
     }
 }
 

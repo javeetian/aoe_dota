@@ -26,6 +26,10 @@ using FKit = TArray<FPart, TInlineAllocator<40>>;
 // Shapes are authored in board centimeters, with +X forward and Z=0 at ground level.
 FKit MakeKit(const FEmpirePieceState& State);
 
+// Nation-keyed Content mesh from the asset factory, e.g. /Game/Units/France/Swordsman.
+// Returns null when the asset is missing so graybox kits remain the fallback.
+UStaticMesh* LoadAuthoredUnitMesh(const FEmpirePieceState& State);
+
 void ConfigureVisualMesh(UStaticMeshComponent& Mesh);
 UMaterialInstanceDynamic* GetPaletteTint(UMaterialInterface& BaseMaterial, FColor Color);
 

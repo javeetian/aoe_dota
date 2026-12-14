@@ -268,6 +268,30 @@ void AEmpireGrayboxPiece::RebuildVisuals()
     using namespace EmpireGrayboxVisuals;
     VisualHeight = 0.0;
     int32 Used = 0;
+    if (UStaticMesh* Authored = LoadAuthoredUnitMesh(Piece))
+    {
+        if (Used == VisualParts.Num())
+        {
+            VisualParts.Add(NewVisualPart(*VisualRoot.Get()));
+        }
+        UStaticMeshComponent* Model = VisualParts[Used++].Get();
+        if (Model->GetAttachParent() != VisualRoot.Get())
+        {
+            Model->AttachToComponent(VisualRoot.Get(), FAttachmentTransformRules::KeepRelativeTransform);
+        }
+        Model->SetStaticMesh(Authored);
+        Model->OverrideMaterials.Reset();
+        Model->SetRelativeTransform(FTransform::Identity);
+        Model->SetCastShadow(true);
+        Model->SetHiddenInGame(false);
+        VisualHeight = Authored->GetBoundingBox().Max.Z;
+        bHasVisuals = true;
+        for (int32 Index = Used; Index < VisualParts.Num(); ++Index)
+        {
+            VisualParts[Index]->SetHiddenInGame(true);
+        }
+        return;
+    }
     if (Cube && Sphere && Cylinder && Cone && BaseMaterial)
     {
         const FKit Kit = MakeKit(Piece);

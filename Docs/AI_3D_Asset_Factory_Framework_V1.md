@@ -474,11 +474,14 @@ CPU、GPU、显存和系统内存 - 游戏最低目标硬件 - 目标分辨率�
 7.  最后才接 AI 3D 生成与完整 Agent / 队列。
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\AssetFactory.ps1 -Asset france_swordsman
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\AssetFactory.ps1 -Asset france_swordsman -Blender -ImportUe
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\AssetFactory.ps1 -Asset britain_swordsman -Blender -ImportUe
 ```
 
-**第一阶段完成标准：** 可重复执行的占位 mesh（及可选 Blender FBX）→
-UE 导入报告；国家键进入内容路径。
+已导入内容：`Content/Units/France/Swordsman`、`Content/Units/Britain/Swordsman`。对局中友好剑士默认读
+`Empire.VisualNation=France` 下的静态网格；缺失时回退 graybox。
+
+**第一阶段完成标准：** 可重复执行的占位 mesh → Blender FBX → UE 导入；国家键进入内容路径；剑士可在游戏中替换 graybox 外观。
 
 ## 15. 总结
 

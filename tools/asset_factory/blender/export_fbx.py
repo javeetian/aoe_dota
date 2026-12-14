@@ -23,15 +23,22 @@ def main(argv):
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.wm.obj_import(filepath=str(obj_path)) if hasattr(bpy.ops.wm, "obj_import") else bpy.ops.import_scene.obj(
-        filepath=str(obj_path)
-    )
+    if hasattr(bpy.ops.wm, "obj_import"):
+        bpy.ops.wm.obj_import(filepath=str(obj_path))
+    else:
+        bpy.ops.import_scene.obj(filepath=str(obj_path))
 
-    # Keep +X forward / Z up; convert only if the OBJ importer flipped axes.
+    # Placeholder OBJ is authored in centimeters (graybox convention). Blender treats
+    # numeric OBJ units as meters, so scale to meters before FBX export.
+    bpy.ops.object.select_all(action="DESELECT")
     for obj in bpy.context.scene.objects:
-        if obj.type == "MESH":
-            obj.select_set(True)
-            bpy.context.view_layer.objects.active = obj
+        if obj.type != "MESH":
+            continue
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        obj.scale = (0.01, 0.01, 0.01)
+    if bpy.context.selected_objects:
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
 
     if args.blend:
         args.blend.parent.mkdir(parents=True, exist_ok=True)

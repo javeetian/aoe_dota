@@ -19,12 +19,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\AssetFactory.ps1 -
 Optional:
 
 ```powershell
-# If Blender is installed (or set BLENDER_PATH)
+# Blender 5.3+ (or set BLENDER_PATH) exports FBX in meters from cm placeholders
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\AssetFactory.ps1 -Asset france_swordsman -Blender
 
-# Import into the editor project (requires PythonScriptPlugin)
-powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\AssetFactory.ps1 -Asset france_swordsman -ImportUe
+# FBX into /Game/Units/{Nation}/{Unit} (requires PythonScriptPlugin)
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\AssetFactory.ps1 -Asset france_swordsman -Blender -ImportUe
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\AssetFactory.ps1 -Asset britain_swordsman -Blender -ImportUe
 ```
+
+In-game, friendly swordsmen load `/Game/Units/<Empire.VisualNation>/Swordsman/` when present (`Empire.VisualNation` defaults to `France`).
 
 ## Layout
 

@@ -1,9 +1,12 @@
 #include "Graybox/EmpireGrayboxVisuals.h"
 
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ObjectKey.h"
 #include "UObject/Package.h"
+#include "UObject/SoftObjectPath.h"
 
 namespace EmpireGrayboxVisuals
 {
@@ -508,6 +511,48 @@ void Resource(FBuilder& B, EEmpireResourceKind Kind, bool bDepleted)
         }
     }
 }
+}
+
+static TAutoConsoleVariable<FString> CVarVisualNation(
+    TEXT("Empire.VisualNation"),
+    TEXT("France"),
+    TEXT("Nation folder under /Game/Units used for authored unit meshes."),
+    ECVF_Default);
+
+UStaticMesh* LoadAuthoredUnitMesh(const FEmpirePieceState& State)
+{
+    if (State.Kind != EEmpirePieceKind::FriendlyUnit)
+    {
+        return nullptr;
+    }
+
+    const TCHAR* UnitFolder = nullptr;
+    const TCHAR* UnitStem = nullptr;
+    switch (State.Unit)
+    {
+    case EEmpireUnitType::Swordsman:
+        UnitFolder = TEXT("Swordsman");
+        UnitStem = TEXT("swordsman");
+        break;
+    default:
+        return nullptr;
+    }
+
+    FString Nation = CVarVisualNation.GetValueOnGameThread().TrimStartAndEnd();
+    if (Nation.IsEmpty())
+    {
+        Nation = TEXT("France");
+    }
+    // Content folders are Title Case; asset stems stay lowercase nation_unit.
+    Nation[0] = FChar::ToUpper(Nation[0]);
+    for (int32 Index = 1; Index < Nation.Len(); ++Index)
+    {
+        Nation[Index] = FChar::ToLower(Nation[Index]);
+    }
+    const FString Stem = FString::Printf(TEXT("%s_%s"), *Nation.ToLower(), UnitStem);
+    const FSoftObjectPath Path(FString::Printf(
+        TEXT("/Game/Units/%s/%s/%s.%s"), *Nation, UnitFolder, *Stem, *Stem));
+    return Cast<UStaticMesh>(Path.TryLoad());
 }
 
 FKit MakeKit(const FEmpirePieceState& State)
