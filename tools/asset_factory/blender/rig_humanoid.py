@@ -306,9 +306,37 @@ def build_actions(bpy, armature, fps):
         key_pose(bones["lowerarm_r"], rec, (0.0, 0, 0.0))
         key_pose(bones["spine_02"], rec, (0.0, 0, 0.0))
 
+    def hit(bones, frames):
+        mid, end = max(2, frames // 2), frames
+        key_pose(bones["spine_01"], 1, (0.0, 0.0, 0.0))
+        key_pose(bones["spine_02"], 1, (0.0, 0.0, 0.0))
+        key_pose(bones["spine_01"], mid, (-0.25, 0.0, 0.18))
+        key_pose(bones["spine_02"], mid, (-0.15, 0.0, 0.1))
+        key_pose(bones["head"], mid, (-0.2, 0.0, 0.12))
+        key_pose(bones["spine_01"], end, (0.0, 0.0, 0.0))
+        key_pose(bones["spine_02"], end, (0.0, 0.0, 0.0))
+        key_pose(bones["head"], end, (0.0, 0.0, 0.0))
+
+    def death(bones, frames):
+        q1, q2, end = frames // 3, (2 * frames) // 3, frames
+        key_pose(bones["spine_01"], 1, (0.0, 0.0, 0.0))
+        key_pose(bones["spine_01"], q1, (-0.4, 0.0, 0.2))
+        key_pose(bones["thigh_l"], q1, (0.35, 0.0, 0.1))
+        key_pose(bones["thigh_r"], q1, (0.35, 0.0, -0.1))
+        key_pose(bones["spine_01"], q2, (-1.1, 0.0, 0.35))
+        key_pose(bones["spine_02"], q2, (-0.5, 0.0, 0.15))
+        key_pose(bones["head"], q2, (-0.4, 0.0, 0.2))
+        key_pose(bones["spine_01"], end, (-1.45, 0.0, 0.4))
+        key_pose(bones["spine_02"], end, (-0.6, 0.0, 0.2))
+        key_pose(bones["head"], end, (-0.55, 0.0, 0.25))
+        key_pose(bones["upperarm_l"], end, (-0.4, 0.0, 0.5))
+        key_pose(bones["upperarm_r"], end, (-0.35, 0.0, -0.45))
+
     new_action("AS_Idle", fps, idle)
     new_action("AS_Walk", fps, walk)
     new_action("AS_Attack", max(12, fps // 2), attack)
+    new_action("AS_Hit", max(10, fps // 3), hit)
+    new_action("AS_Death", max(18, fps // 2), death)
     bpy.ops.object.mode_set(mode="OBJECT")
 
 

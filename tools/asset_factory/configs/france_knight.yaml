@@ -1,0 +1,44 @@
+asset:
+  id: france_knight
+  display_name: French Knight
+  nation: france
+  unit: knight
+  category: cavalry
+  style_reference: refs/france_swordsman_style.png
+  mounted: true
+
+parts:
+  - id: rider
+    type: humanoid
+    rig_template: Humanoid_Rig_V1
+  - id: horse
+    type: horse
+    rig_template: Horse_Rig_V1
+
+generation:
+  mode: triposr
+  candidates: 2
+  preserve_original: true
+
+blender:
+  background: true
+  save_blend: true
+  export_format: fbx
+  skeletal: true
+  mounted: true
+  animations: [Idle, Walk, Attack, Gallop]
+
+ue5:
+  content_path: /Game/Units/France/Knight
+  import_static_mesh: false
+  import_skeletal_mesh: true
+  create_lods: false
+  rider_asset: SK_france_knight_rider
+  horse_asset: SK_france_knight_horse
+
+qa:
+  require_mesh_check: true
+  require_rig_check: true
+  require_animation_check: true
+  require_ue_import_check: false
+  max_triangles_lod0: 12000
