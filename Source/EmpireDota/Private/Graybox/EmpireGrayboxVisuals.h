@@ -3,9 +3,12 @@
 #include "CoreMinimal.h"
 #include "Graybox/EmpireGrayboxTypes.h"
 
+class UAnimSequence;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
+class USkeletalMesh;
+class UStaticMesh;
 class UStaticMeshComponent;
 
 namespace EmpireGrayboxVisuals
@@ -29,6 +32,8 @@ FKit MakeKit(const FEmpirePieceState& State);
 // Nation-keyed Content mesh from the asset factory, e.g. /Game/Units/France/Swordsman.
 // Returns null when the asset is missing so graybox kits remain the fallback.
 UStaticMesh* LoadAuthoredUnitMesh(const FEmpirePieceState& State);
+USkeletalMesh* LoadAuthoredUnitSkeletalMesh(const FEmpirePieceState& State);
+UAnimSequence* LoadAuthoredUnitAnim(const FEmpirePieceState& State, const TCHAR* AnimName);
 
 void ConfigureVisualMesh(UStaticMeshComponent& Mesh);
 UMaterialInstanceDynamic* GetPaletteTint(UMaterialInterface& BaseMaterial, FColor Color);

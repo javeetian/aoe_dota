@@ -1,6 +1,8 @@
 #include "Graybox/EmpireGrayboxVisuals.h"
 
+#include "Animation/AnimSequence.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -519,15 +521,14 @@ static TAutoConsoleVariable<FString> CVarVisualNation(
     TEXT("Nation folder under /Game/Units used for authored unit meshes."),
     ECVF_Default);
 
-UStaticMesh* LoadAuthoredUnitMesh(const FEmpirePieceState& State)
+namespace
+{
+bool ResolveUnitContent(const FEmpirePieceState& State, FString& Nation, FString& UnitFolder, FString& UnitStem)
 {
     if (State.Kind != EEmpirePieceKind::FriendlyUnit)
     {
-        return nullptr;
+        return false;
     }
-
-    const TCHAR* UnitFolder = nullptr;
-    const TCHAR* UnitStem = nullptr;
     switch (State.Unit)
     {
     case EEmpireUnitType::Swordsman:
@@ -535,24 +536,59 @@ UStaticMesh* LoadAuthoredUnitMesh(const FEmpirePieceState& State)
         UnitStem = TEXT("swordsman");
         break;
     default:
-        return nullptr;
+        return false;
     }
 
-    FString Nation = CVarVisualNation.GetValueOnGameThread().TrimStartAndEnd();
+    Nation = CVarVisualNation.GetValueOnGameThread().TrimStartAndEnd();
     if (Nation.IsEmpty())
     {
         Nation = TEXT("France");
     }
-    // Content folders are Title Case; asset stems stay lowercase nation_unit.
     Nation[0] = FChar::ToUpper(Nation[0]);
     for (int32 Index = 1; Index < Nation.Len(); ++Index)
     {
         Nation[Index] = FChar::ToLower(Nation[Index]);
     }
-    const FString Stem = FString::Printf(TEXT("%s_%s"), *Nation.ToLower(), UnitStem);
+    return true;
+}
+}
+
+UStaticMesh* LoadAuthoredUnitMesh(const FEmpirePieceState& State)
+{
+    FString Nation, UnitFolder, UnitStem;
+    if (!ResolveUnitContent(State, Nation, UnitFolder, UnitStem))
+    {
+        return nullptr;
+    }
+    const FString Stem = FString::Printf(TEXT("%s_%s"), *Nation.ToLower(), *UnitStem);
     const FSoftObjectPath Path(FString::Printf(
-        TEXT("/Game/Units/%s/%s/%s.%s"), *Nation, UnitFolder, *Stem, *Stem));
+        TEXT("/Game/Units/%s/%s/%s.%s"), *Nation, *UnitFolder, *Stem, *Stem));
     return Cast<UStaticMesh>(Path.TryLoad());
+}
+
+USkeletalMesh* LoadAuthoredUnitSkeletalMesh(const FEmpirePieceState& State)
+{
+    FString Nation, UnitFolder, UnitStem;
+    if (!ResolveUnitContent(State, Nation, UnitFolder, UnitStem))
+    {
+        return nullptr;
+    }
+    const FString Stem = FString::Printf(TEXT("SK_%s_%s"), *Nation.ToLower(), *UnitStem);
+    const FSoftObjectPath Path(FString::Printf(
+        TEXT("/Game/Units/%s/%s/%s.%s"), *Nation, *UnitFolder, *Stem, *Stem));
+    return Cast<USkeletalMesh>(Path.TryLoad());
+}
+
+UAnimSequence* LoadAuthoredUnitAnim(const FEmpirePieceState& State, const TCHAR* AnimName)
+{
+    FString Nation, UnitFolder, UnitStem;
+    if (!ResolveUnitContent(State, Nation, UnitFolder, UnitStem))
+    {
+        return nullptr;
+    }
+    const FSoftObjectPath Path(FString::Printf(
+        TEXT("/Game/Units/%s/%s/Anim/%s.%s"), *Nation, *UnitFolder, AnimName, AnimName));
+    return Cast<UAnimSequence>(Path.TryLoad());
 }
 
 FKit MakeKit(const FEmpirePieceState& State)

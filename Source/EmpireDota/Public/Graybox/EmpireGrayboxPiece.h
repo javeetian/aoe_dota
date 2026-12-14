@@ -6,9 +6,11 @@
 #include "Graybox/EmpireGrayboxTypes.h"
 #include "EmpireGrayboxPiece.generated.h"
 
+class UAnimSequence;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class USceneComponent;
+class USkeletalMeshComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 
@@ -56,8 +58,12 @@ private:
     UPROPERTY() TObjectPtr<USceneComponent> LeftStride;
     UPROPERTY() TObjectPtr<USceneComponent> RightStride;
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> VisualParts;
+    UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> SkelVisual;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ImpactCue;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> AttackCue;
+    UPROPERTY(Transient) TObjectPtr<UAnimSequence> IdleAnim;
+    UPROPERTY(Transient) TObjectPtr<UAnimSequence> WalkAnim;
+    UPROPERTY(Transient) TObjectPtr<UAnimSequence> AttackAnim;
 
     FEmpirePieceState Presented;
     FVector LastVisualLocation = FVector::ZeroVector;
@@ -72,4 +78,7 @@ private:
     float HitTime = 0.0f;
     float AttackTime = 0.0f;
     bool bHasVisuals = false;
+    bool bUsesSkeletal = false;
+    bool bPlayingWalk = false;
+    bool bAttackAnimLatched = false;
 };

@@ -1,7 +1,10 @@
 #include "Graybox/EmpireGrayboxPiece.h"
 
+#include "Animation/AnimSequence.h"
 #include "Components/SceneComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Graybox/EmpireGrayboxVisuals.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -268,6 +271,54 @@ void AEmpireGrayboxPiece::RebuildVisuals()
     using namespace EmpireGrayboxVisuals;
     VisualHeight = 0.0;
     int32 Used = 0;
+    bUsesSkeletal = false;
+    bPlayingWalk = false;
+    bAttackAnimLatched = false;
+    IdleAnim = WalkAnim = AttackAnim = nullptr;
+    if (SkelVisual)
+    {
+        SkelVisual->SetHiddenInGame(true);
+        SkelVisual->SetSkeletalMesh(nullptr);
+        SkelVisual->Stop();
+    }
+
+    if (USkeletalMesh* AuthoredSkel = LoadAuthoredUnitSkeletalMesh(Piece))
+    {
+        if (!SkelVisual)
+        {
+            SkelVisual = NewObject<USkeletalMeshComponent>(this, NAME_None, RF_Transient);
+            SkelVisual->SetupAttachment(VisualRoot.Get());
+            SkelVisual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            SkelVisual->SetGenerateOverlapEvents(false);
+            SkelVisual->SetCanEverAffectNavigation(false);
+            SkelVisual->SetCastShadow(true);
+            AddInstanceComponent(SkelVisual);
+            SkelVisual->RegisterComponent();
+        }
+        SkelVisual->AttachToComponent(VisualRoot.Get(), FAttachmentTransformRules::KeepRelativeTransform);
+        SkelVisual->SetSkeletalMesh(AuthoredSkel);
+        SkelVisual->SetRelativeTransform(FTransform::Identity);
+        SkelVisual->SetHiddenInGame(false);
+        IdleAnim = LoadAuthoredUnitAnim(Piece, TEXT("AS_Idle"));
+        WalkAnim = LoadAuthoredUnitAnim(Piece, TEXT("AS_Walk"));
+        AttackAnim = LoadAuthoredUnitAnim(Piece, TEXT("AS_Attack"));
+        if (IdleAnim)
+        {
+            SkelVisual->PlayAnimation(IdleAnim, true);
+        }
+        VisualHeight = AuthoredSkel->GetBounds().BoxExtent.Z * 2.0;
+        bUsesSkeletal = true;
+        bHasVisuals = true;
+        for (UStaticMeshComponent* Part : VisualParts)
+        {
+            if (Part)
+            {
+                Part->SetHiddenInGame(true);
+            }
+        }
+        return;
+    }
+
     if (UStaticMesh* Authored = LoadAuthoredUnitMesh(Piece))
     {
         if (Used == VisualParts.Num())
@@ -441,14 +492,48 @@ void AEmpireGrayboxPiece::Tick(float DeltaSeconds)
             ? static_cast<float>(FRotator::NormalizeAxis((AttackTarget - Location).Rotation().Yaw - GetActorRotation().Yaw))
             : TravelYaw;
         VisualYaw = FMath::FixedTurn(VisualYaw, Facing, 1080.0f * DeltaSeconds);
-        const FVector Lunge = FRotator(0, VisualYaw, 0).Vector() * Strike * (bArcher ? -5.0 : bRam ? 16.0 : 11.0);
-        const double Bob = FMath::Abs(Step) * (bRam ? 1.6 : 3.4);
-        VisualRoot->SetRelativeLocationAndRotation(FVector(Lunge.X, Lunge.Y, Bob),
-            FRotator(Strike * (bArcher ? 5.0 : -7.0) + Hit * 7.0, VisualYaw, Step * 3.5));
-        if (!bRam)
+
+        if (bUsesSkeletal && SkelVisual)
         {
-            LeftStride->SetRelativeLocation(FVector(7.0 * Step, 0, FMath::Max(0.0, 4.0 * Step)));
-            RightStride->SetRelativeLocation(FVector(-7.0 * Step, 0, FMath::Max(0.0, -4.0 * Step)));
+            VisualRoot->SetRelativeLocationAndRotation(FVector::ZeroVector, FRotator(0, VisualYaw, 0));
+            LeftStride->SetRelativeLocation(FVector::ZeroVector);
+            RightStride->SetRelativeLocation(FVector::ZeroVector);
+            if (bActing && AttackAnim && !bAttackAnimLatched)
+            {
+                SkelVisual->PlayAnimation(AttackAnim, false);
+                bAttackAnimLatched = true;
+                bPlayingWalk = false;
+            }
+            else if (!bActing)
+            {
+                bAttackAnimLatched = false;
+                const bool bWantWalk = StrideHold > 0 && WalkAnim != nullptr;
+                if (bWantWalk != bPlayingWalk || !SkelVisual->IsPlaying())
+                {
+                    if (bWantWalk)
+                    {
+                        SkelVisual->PlayAnimation(WalkAnim, true);
+                        bPlayingWalk = true;
+                    }
+                    else if (IdleAnim)
+                    {
+                        SkelVisual->PlayAnimation(IdleAnim, true);
+                        bPlayingWalk = false;
+                    }
+                }
+            }
+        }
+        else
+        {
+            const FVector Lunge = FRotator(0, VisualYaw, 0).Vector() * Strike * (bArcher ? -5.0 : bRam ? 16.0 : 11.0);
+            const double Bob = FMath::Abs(Step) * (bRam ? 1.6 : 3.4);
+            VisualRoot->SetRelativeLocationAndRotation(FVector(Lunge.X, Lunge.Y, Bob),
+                FRotator(Strike * (bArcher ? 5.0 : -7.0) + Hit * 7.0, VisualYaw, Step * 3.5));
+            if (!bRam)
+            {
+                LeftStride->SetRelativeLocation(FVector(7.0 * Step, 0, FMath::Max(0.0, 4.0 * Step)));
+                RightStride->SetRelativeLocation(FVector(-7.0 * Step, 0, FMath::Max(0.0, -4.0 * Step)));
+            }
         }
     }
 

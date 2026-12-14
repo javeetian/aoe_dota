@@ -22,12 +22,15 @@ Optional:
 # Blender 5.3+ (or set BLENDER_PATH) exports FBX in meters from cm placeholders
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\AssetFactory.ps1 -Asset france_swordsman -Blender
 
-# FBX into /Game/Units/{Nation}/{Unit} (requires PythonScriptPlugin)
+# Static FBX into /Game/Units/{Nation}/{Unit}
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\AssetFactory.ps1 -Asset france_swordsman -Blender -ImportUe
-powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\AssetFactory.ps1 -Asset britain_swordsman -Blender -ImportUe
+
+# Humanoid_Rig_V1 skeletal mesh + Idle/Walk/Attack
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\AssetFactory.ps1 -Asset france_swordsman -Rig -ImportUe
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\AssetFactory.ps1 -Asset britain_swordsman -Rig -ImportUe
 ```
 
-In-game, friendly swordsmen load `/Game/Units/<Empire.VisualNation>/Swordsman/` when present (`Empire.VisualNation` defaults to `France`).
+In-game, friendly swordsmen prefer `SK_<nation>_swordsman` with `Anim/AS_Idle|Walk|Attack`. If missing, fall back to the static mesh, then graybox. `Empire.VisualNation` defaults to `France`.
 
 ## Layout
 

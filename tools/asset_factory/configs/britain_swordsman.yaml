@@ -20,16 +20,18 @@ blender:
   background: true
   save_blend: true
   export_format: fbx
+  skeletal: true
+  animations: [Idle, Walk, Attack]
 
 ue5:
   content_path: /Game/Units/Britain/Swordsman
   import_static_mesh: true
-  import_skeletal_mesh: false
+  import_skeletal_mesh: true
   create_lods: false
 
 qa:
   require_mesh_check: true
-  require_rig_check: false
-  require_animation_check: false
+  require_rig_check: true
+  require_animation_check: true
   require_ue_import_check: false
   max_triangles_lod0: 2000
