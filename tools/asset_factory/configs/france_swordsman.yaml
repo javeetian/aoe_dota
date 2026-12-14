@@ -12,8 +12,8 @@ parts:
     rig_template: Humanoid_Rig_V1
 
 generation:
-  mode: placeholder
-  candidates: 1
+  mode: triposr
+  candidates: 2
   preserve_original: true
 
 blender:
@@ -21,7 +21,7 @@ blender:
   save_blend: true
   export_format: fbx
   skeletal: true
-  animations: [Idle, Walk, Attack]
+  animations: [Idle, Walk, Attack, Hit, Death]
 
 ue5:
   content_path: /Game/Units/France/Swordsman

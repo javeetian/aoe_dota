@@ -223,8 +223,6 @@ def main() -> None:
     asset_id = asset["id"]
     nation = asset["nation"]
     unit = asset["unit"]
-    if unit != "swordsman":
-        raise SystemExit("Phase 1 placeholder builder currently supports unit=swordsman only.")
 
     colors = nation_colors(nation)
     out_dir = args.out.resolve()
@@ -232,7 +230,14 @@ def main() -> None:
     mesh_dir = out_dir / "mesh"
     mesh_dir.mkdir(parents=True, exist_ok=True)
 
-    boxes = infantry_boxes(nation)
+    if unit == "swordsman":
+        boxes = infantry_boxes(nation)
+    else:
+        # Stub mesh so later stages have nation_colors + an OBJ; mounted units rebuild in Blender.
+        boxes = [
+            Box((0.0, 0.0, 40.0), (40.0, 20.0, 40.0), "primary"),
+            Box((20.0, 0.0, 70.0), (30.0, 16.0, 20.0), "secondary"),
+        ]
     obj_path, mtl_path, vertex_count, tri_count = write_obj_mtl(mesh_dir, asset_id, boxes, colors)
 
     max_tris = int(config.get("qa", {}).get("max_triangles_lod0", 2000))

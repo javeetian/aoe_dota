@@ -1,0 +1,20 @@
+# Phase 2 local AI generation (NVIDIA CUDA required).
+# Use Python 3.11 or 3.12 (3.14 often has CPU-only torch wheels).
+#   pyenv local 3.12.10
+#   pip install -r tools/asset_factory/python/requirements-generate.txt --extra-index-url https://download.pytorch.org/whl/cu121
+#   git clone https://github.com/VAST-AI-Research/TripoSR.git tools/asset_factory/third_party/TripoSR
+#   pip install -r tools/asset_factory/third_party/TripoSR/requirements.txt
+torch>=2.1.0,<2.6
+torchvision>=0.16.0
+numpy>=1.24
+Pillow>=10.0
+trimesh>=4.0
+imageio>=2.31
+einops>=0.7
+omegaconf>=2.3
+transformers==4.35.0
+huggingface-hub>=0.17,<0.20
+rembg[cpu]
+onnxruntime
+# TripoSR: clone into third_party (no setup.py on main). generate_candidates.py adds it to sys.path.
+# Native torchmcubes often fails to build on Windows; python/torchmcubes/ shim uses scikit-image.
