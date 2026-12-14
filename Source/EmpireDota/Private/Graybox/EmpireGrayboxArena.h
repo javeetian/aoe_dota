@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Graybox/EmpireGrayboxPiece.h"
+#include "Graybox/EmpireMapTypes.h"
 #include "EmpireGrayboxArena.generated.h"
 
 class AEmpireGrayboxController;
@@ -18,6 +19,7 @@ class AEmpireGrayboxArena : public AActor
 public:
     AEmpireGrayboxArena();
     void DestroyBoard();
+    const FEmpireMapDefinition& GetLayout() const { return Layout; }
     EEmpireCommandResult IssueOrder(AEmpireGrayboxController& Player, const FEmpireWorldOrder& Order);
     EEmpireCommandResult PlaceRallyMarker(const AEmpireGrayboxController& Player, FIntPoint Cell);
     EEmpireCommandResult CanEnterDirect(const AEmpireGrayboxController& Player, int32 UnitId) const;
@@ -100,6 +102,7 @@ private:
     TMap<TWeakObjectPtr<AEmpireGrayboxPiece>, FAgent> Agents;
     TWeakObjectPtr<AEmpireGrayboxPiece> MainBase;
     TWeakObjectPtr<AEmpireGrayboxPiece> Sentry;
+    FEmpireMapDefinition Layout;
     bool bFiveSeatScenario = false;
     bool bWarnedFirstRaid = false;
     int32 NextRaidSecond = 0;

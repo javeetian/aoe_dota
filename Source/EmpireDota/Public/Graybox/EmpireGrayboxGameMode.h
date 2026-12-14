@@ -17,11 +17,13 @@ public:
 
     AEmpireGrayboxArena* GetArena() const { return Arena; }
     bool UsesFiveSeatScenario() const { return bFiveSeatScenario; }
+    const FString& GetSelectedMapId() const { return SelectedMapId; }
 
 protected:
     bool RebuildWorldForRound() override;
 
 private:
     UPROPERTY() TObjectPtr<AEmpireGrayboxArena> Arena;
+    FString SelectedMapId = TEXT("stonepass");
     bool bFiveSeatScenario = false;
 };

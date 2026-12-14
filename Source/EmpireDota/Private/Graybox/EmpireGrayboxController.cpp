@@ -691,7 +691,15 @@ void AEmpireGrayboxController::FocusTeamSignal()
     {
         const auto* Signal = GetPriorityTeamSignal();
         ExitDirectView();
-        Focus = Signal ? Signal->Location : EmpireGraybox::ToWorld(EmpireGraybox::Home);
+        FVector HomeFocus = EmpireGraybox::ToWorld(EmpireGraybox::Home);
+        if (const auto* Mode = GetWorld()->GetAuthGameMode<AEmpireGrayboxGameMode>())
+        {
+            if (const auto* Arena = Mode->GetArena())
+            {
+                HomeFocus = EmpireGraybox::ToWorld(Arena->GetLayout().Home);
+            }
+        }
+        Focus = Signal ? Signal->Location : HomeFocus;
     }
 }
 

@@ -5,6 +5,7 @@
 #include "Engine/GameInstance.h"
 #include "EngineUtils.h"
 #include "Graybox/EmpireGrayboxController.h"
+#include "Graybox/EmpireGrayboxGameMode.h"
 #include "Graybox/EmpireGrayboxPiece.h"
 #include "Graybox/GrayboxMap.h"
 #include "Graybox/GrayboxResearchUI.h"
@@ -173,8 +174,13 @@ void AEmpireGrayboxHUD::DrawMatch(const AEmpireGrayboxController& Player, const 
         View.FarmerCarryCapacity), Muted, 16, 36);
     if (const auto* Me = Player.GetLocalPlayerView())
     {
-        const FString Status = FString::Printf(TEXT("P%d  %s  %s  |  Slots %d/12  |  %02d:%02d"), Me->PlayerId,
-            SeatRoleName(Me->Seat), NationName(Me->Nation), Me->PopulationUsed,
+        FString MapLabel = TEXT("Stonepass");
+        if (const auto* Mode = Player.GetWorld()->GetAuthGameMode<AEmpireGrayboxGameMode>())
+        {
+            MapLabel = Mode->GetSelectedMapId();
+        }
+        const FString Status = FString::Printf(TEXT("P%d  %s  %s  |  %s  |  Slots %d/12  |  %02d:%02d"),
+            Me->PlayerId, SeatRoleName(Me->Seat), NationName(Me->Nation), *MapLabel, Me->PopulationUsed,
             View.ElapsedSeconds / 60, View.ElapsedSeconds % 60);
         float Width, Height;
         GetTextSize(Status, Width, Height, nullptr, 1.15f);

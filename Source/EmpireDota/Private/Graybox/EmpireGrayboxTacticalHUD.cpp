@@ -3,7 +3,9 @@
 #include "EmpireGameState.h"
 #include "Engine/Canvas.h"
 #include "EngineUtils.h"
+#include "Graybox/EmpireGrayboxArena.h"
 #include "Graybox/EmpireGrayboxController.h"
+#include "Graybox/EmpireGrayboxGameMode.h"
 #include "Graybox/EmpireGrayboxPiece.h"
 #include "Graybox/GrayboxMap.h"
 #include "Rules/RulesCatalog.h"
@@ -214,12 +216,30 @@ void AEmpireGrayboxHUD::DrawTacticalPanels(const AEmpireGrayboxController& Playe
     DrawRect(TacticsPanel, MapOrigin.X, MapOrigin.Y, MapPanelSize.X, MapPanelSize.Y);
     DrawText(TEXT("BATTLEFIELD  /  click to focus"), FLinearColor::White, MapStart.X, MapOrigin.Y + 4 * Scale, nullptr, Scale);
     DrawRect(FLinearColor(0.11f, 0.17f, 0.14f), MapStart.X, MapStart.Y, MapSize.X, MapSize.Y);
-    for (int32 Y = -HalfHeight; Y <= HalfHeight; ++Y)
     {
-        const FIntPoint Cell(0, Y);
-        if (IsRidge(Cell))
+        const AEmpireGrayboxArena* Arena = nullptr;
+        for (TActorIterator<AEmpireGrayboxArena> It(Player.GetWorld()); It; ++It)
         {
-            Dot(Project(ToWorld(Cell)), 8, FLinearColor(0.35f, 0.41f, 0.47f));
+            Arena = *It;
+            break;
+        }
+        if (Arena)
+        {
+            for (const FIntPoint Cell : Arena->GetLayout().RidgeCells)
+            {
+                Dot(Project(ToWorld(Cell)), 8, FLinearColor(0.35f, 0.41f, 0.47f));
+            }
+        }
+        else
+        {
+            for (int32 Y = -HalfHeight; Y <= HalfHeight; ++Y)
+            {
+                const FIntPoint Cell(0, Y);
+                if (IsRidge(Cell))
+                {
+                    Dot(Project(ToWorld(Cell)), 8, FLinearColor(0.35f, 0.41f, 0.47f));
+                }
+            }
         }
     }
 

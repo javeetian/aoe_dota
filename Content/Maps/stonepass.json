@@ -1,0 +1,65 @@
+{
+  "id": "stonepass",
+  "displayName": "Stonepass",
+  "author": "Empire Dota",
+  "halfWidth": 13,
+  "halfHeight": 8,
+  "cellSize": 180,
+  "friendlyBaseHealth": 300,
+  "home": { "x": -10, "y": 0 },
+  "enemy": { "x": 10, "y": 0 },
+  "outpost": { "x": 4, "y": 0 },
+  "raidApproach": { "x": -2, "y": 0 },
+  "farmSpawns": [
+    { "x": -11, "y": 0 },
+    { "x": -9, "y": 0 },
+    { "x": -10, "y": -1 },
+    { "x": -10, "y": 1 },
+    { "x": -9, "y": 1 }
+  ],
+  "plots": [
+    { "x": -8, "y": -1 },
+    { "x": -8, "y": 1 },
+    { "x": -6, "y": -3 },
+    { "x": -6, "y": 3 },
+    { "x": -11, "y": -2 },
+    { "x": -11, "y": 2 },
+    { "x": -5, "y": -4 },
+    { "x": -5, "y": 4 }
+  ],
+  "resources": [
+    { "x": -10, "y": -4, "type": "Food", "quantity": 540, "fiveSeatQuantity": 900 },
+    { "x": -8, "y": -4, "type": "Wood", "quantity": 860, "fiveSeatQuantity": 1350 },
+    { "x": -10, "y": 4, "type": "Gold", "quantity": 430, "fiveSeatQuantity": 600 },
+    { "x": 3, "y": -2, "type": "Gold", "quantity": 1350, "fiveSeatX": 5, "fiveSeatY": -2, "fiveSeatQuantity": 1600 }
+  ],
+  "garrison": [
+    { "x": 8, "y": 1, "role": "Militia" }
+  ],
+  "garrisonFiveSeat": [
+    { "x": 8, "y": 1, "role": "Militia" },
+    { "x": 5, "y": 1, "role": "Militia" },
+    { "x": 6, "y": 1, "role": "Archer" },
+    { "x": 10, "y": 2, "role": "Archer" }
+  ],
+  "scenario": {
+    "rapid": {
+      "firstRaidSecond": 110,
+      "warningLead": 15,
+      "raidInterval": 55,
+      "enemyBaseHealth": 192,
+      "outpostHealth": 72,
+      "outpostDamage": 7,
+      "outpostReach": 3
+    },
+    "fiveSeat": {
+      "firstRaidSecond": 300,
+      "warningLead": 30,
+      "raidInterval": 95,
+      "enemyBaseHealth": 520,
+      "outpostHealth": 190,
+      "outpostDamage": 18,
+      "outpostReach": 4
+    }
+  }
+}

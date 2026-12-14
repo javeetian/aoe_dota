@@ -1,0 +1,65 @@
+{
+  "id": "twin_fords",
+  "displayName": "Twin Fords",
+  "author": "Community example",
+  "halfWidth": 13,
+  "halfHeight": 8,
+  "cellSize": 180,
+  "friendlyBaseHealth": 300,
+  "home": { "x": -10, "y": -2 },
+  "enemy": { "x": 10, "y": 2 },
+  "outpost": { "x": 3, "y": 0 },
+  "raidApproach": { "x": -1, "y": 1 },
+  "farmSpawns": [
+    { "x": -11, "y": -2 },
+    { "x": -9, "y": -2 },
+    { "x": -10, "y": -3 },
+    { "x": -10, "y": -1 },
+    { "x": -9, "y": -1 }
+  ],
+  "plots": [
+    { "x": -8, "y": -3 },
+    { "x": -8, "y": -1 },
+    { "x": -6, "y": -4 },
+    { "x": -6, "y": 0 },
+    { "x": -11, "y": -4 },
+    { "x": -11, "y": 0 },
+    { "x": -5, "y": -5 },
+    { "x": -5, "y": 1 }
+  ],
+  "resources": [
+    { "x": -10, "y": -5, "type": "Food", "quantity": 600, "fiveSeatQuantity": 1000 },
+    { "x": -7, "y": -5, "type": "Wood", "quantity": 900, "fiveSeatQuantity": 1400 },
+    { "x": -10, "y": 2, "type": "Gold", "quantity": 480, "fiveSeatQuantity": 700 },
+    { "x": 2, "y": 3, "type": "Gold", "quantity": 1200, "fiveSeatQuantity": 1500 }
+  ],
+  "garrison": [
+    { "x": 8, "y": 2, "role": "Militia" }
+  ],
+  "garrisonFiveSeat": [
+    { "x": 8, "y": 2, "role": "Militia" },
+    { "x": 6, "y": 1, "role": "Militia" },
+    { "x": 7, "y": 3, "role": "Archer" },
+    { "x": 10, "y": 3, "role": "Archer" }
+  ],
+  "scenario": {
+    "rapid": {
+      "firstRaidSecond": 100,
+      "warningLead": 15,
+      "raidInterval": 50,
+      "enemyBaseHealth": 180,
+      "outpostHealth": 70,
+      "outpostDamage": 7,
+      "outpostReach": 3
+    },
+    "fiveSeat": {
+      "firstRaidSecond": 280,
+      "warningLead": 30,
+      "raidInterval": 90,
+      "enemyBaseHealth": 500,
+      "outpostHealth": 180,
+      "outpostDamage": 16,
+      "outpostReach": 4
+    }
+  }
+}

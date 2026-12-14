@@ -5,6 +5,7 @@
 #include "Graybox/EmpireGrayboxArena.h"
 #include "Graybox/EmpireGrayboxController.h"
 #include "Graybox/EmpireGrayboxHUD.h"
+#include "Graybox/EmpireMapCatalog.h"
 #include "Kismet/GameplayStatics.h"
 #include "Room/EmpireRoomSubsystem.h"
 
@@ -30,6 +31,16 @@ void AEmpireGrayboxGameMode::InitGame(const FString& MapName, const FString& Opt
     }
     bFiveSeatScenario = RequiredPlayers == 5 &&
         !UGameplayStatics::ParseOption(Options, TEXT("EmpireScenario")).Equals(TEXT("Rapid"), ESearchCase::IgnoreCase);
+    SelectedMapId = UGameplayStatics::ParseOption(Options, TEXT("EmpireMap"));
+    if (SelectedMapId.IsEmpty() && Room)
+    {
+        SelectedMapId = Room->GetSelectedMapId();
+    }
+    if (SelectedMapId.IsEmpty())
+    {
+        SelectedMapId = TEXT("stonepass");
+    }
+    EmpireMapCatalog::Refresh();
 
     Super::InitGame(MapName, Options, Error);
     if (bFrontMenu)
@@ -38,8 +49,8 @@ void AEmpireGrayboxGameMode::InitGame(const FString& MapName, const FString& Opt
     }
     else
     {
-        UE_LOG(LogTemp, Display, TEXT("EmpireDota graybox lobby: %d player(s) required; %s scenario."),
-            RequiredPlayers, bFiveSeatScenario ? TEXT("five-seat") : TEXT("rapid"));
+        UE_LOG(LogTemp, Display, TEXT("EmpireDota graybox lobby: map=%s; %d player(s); %s scenario."),
+            *SelectedMapId, RequiredPlayers, bFiveSeatScenario ? TEXT("five-seat") : TEXT("rapid"));
     }
 }
 

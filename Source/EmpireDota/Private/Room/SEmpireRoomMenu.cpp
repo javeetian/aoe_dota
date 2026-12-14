@@ -7,6 +7,7 @@
 #include "GameFramework/GameUserSettings.h"
 #include "Graybox/EmpireBaseAlarm.h"
 #include "Graybox/EmpireGrayboxController.h"
+#include "Graybox/EmpireMapCatalog.h"
 #include "Graybox/GrayboxMap.h"
 #include "Graybox/GrayboxRoundReport.h"
 #include "IPAddress.h"
@@ -208,6 +209,40 @@ bool SEmpireRoomMenu::IsHost() const
 TSharedRef<SWidget> SEmpireRoomMenu::FrontPage()
 {
     const auto Panel = Page(Text(TEXT("Empire Dota")), Text(TEXT("Cooperative RTS   /   Windows direct connect")));
+    Panel->AddSlot().AutoHeight().Padding(0, 2)[Label(Text(TEXT("Map (built-in + Mods/Maps JSON)")), 13, Gold)];
+    Panel->AddSlot().AutoHeight().Padding(0, 2)[Label(DynamicText([this]()
+    {
+        EmpireMapCatalog::Refresh();
+        const FString Id = Room.IsValid() ? Room->GetSelectedMapId() : TEXT("stonepass");
+        FEmpireMapDefinition Map = EmpireMapCatalog::Resolve(Id);
+        return FText::FromString(FString::Printf(TEXT("Selected: %s%s%s"), *Map.DisplayName,
+            Map.bFromMod ? TEXT("  [mod]") : TEXT(""),
+            Map.Author.IsEmpty() ? TEXT("") : *FString::Printf(TEXT("  /  %s"), *Map.Author)));
+    }), 12, Subtle)];
+    {
+        EmpireMapCatalog::Refresh();
+        const auto Maps = EmpireMapCatalog::List();
+        const int32 Columns = 2;
+        auto Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(3));
+        for (int32 Index = 0; Index < Maps.Num(); ++Index)
+        {
+            const FEmpireMapDefinition Map = Maps[Index];
+            const FString Id = Map.Id;
+            const FString LabelText = FString::Printf(TEXT("%s%s"), *Map.DisplayName,
+                Map.bFromMod ? TEXT("  [mod]") : TEXT(""));
+            Grid->AddSlot(Index % Columns, Index / Columns)
+            [
+                Action(FText::FromString(LabelText), FSimpleDelegate::CreateLambda([this, Id]()
+                {
+                    if (Room.IsValid())
+                    {
+                        Room->SetSelectedMapId(Id);
+                    }
+                }))
+            ];
+        }
+        Panel->AddSlot().AutoHeight().Padding(0, 2, 0, 8)[Grid];
+    }
     Panel->AddSlot().AutoHeight().Padding(0, 2)
     [Action(Text(TEXT("Host LAN room   /   five players")), FSimpleDelegate::CreateLambda([this]()
         { if (Room.IsValid()) { Room->Host(false); } }))];

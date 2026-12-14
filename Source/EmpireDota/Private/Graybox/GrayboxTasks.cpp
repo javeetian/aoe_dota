@@ -58,7 +58,7 @@ AEmpireGrayboxArena::ETravel AEmpireGrayboxArena::DeliverCargo(
     {
         return ETravel::Blocked;
     }
-    const ETravel Status = Travel(Piece, Agent, EmpireGraybox::Home, 1, Delta);
+    const ETravel Status = Travel(Piece, Agent, Layout.Home, 1, Delta);
     if (Status != ETravel::Arrived || State.CarriedAmount <= 0)
     {
         return Status;
@@ -303,8 +303,8 @@ void AEmpireGrayboxArena::StepOutpost(float Delta)
         OutpostCooldown = FMath::Max(0.0f, OutpostCooldown - Delta);
         if (OutpostCooldown <= 0.0f)
         {
-            const auto& Scenario = EmpireGraybox::ScenarioFor(bFiveSeatScenario);
-            if (auto* Target = NearbyFriendly(EmpireGraybox::Outpost, Scenario.OutpostReach))
+            const FEmpireMapScenario& Scenario = bFiveSeatScenario ? Layout.FiveSeat : Layout.Rapid;
+            if (auto* Target = NearbyFriendly(Layout.Outpost, Scenario.OutpostReach))
             {
                 Damage(*Target, Scenario.OutpostDamage, true);
                 OutpostCooldown = 1.15f;
@@ -361,7 +361,7 @@ void AEmpireGrayboxArena::Damage(AEmpireGrayboxPiece& Target, int32 Amount, bool
         Target.Destroy();
         break;
     case EEmpirePieceKind::Outpost:
-        BlockedCells.Remove(EmpireGraybox::Outpost);
+        BlockedCells.Remove(Layout.Outpost);
         Target.Destroy();
         break;
     case EEmpirePieceKind::EnemyUnit:

@@ -190,13 +190,28 @@ void UEmpireRoomSubsystem::ToggleMatchMenu()
     }
 }
 
+void UEmpireRoomSubsystem::SetSelectedMapId(FString Id)
+{
+    SelectedMapId = Id.TrimStartAndEnd();
+    if (SelectedMapId.IsEmpty())
+    {
+        SelectedMapId = TEXT("stonepass");
+    }
+}
+
 void UEmpireRoomSubsystem::Host(bool bTraining)
 {
     JoinDeadline = 0.0;
     RequestedEndpoint.Reset();
     Status.Reset();
-    UGameplayStatics::OpenLevel(GetGameInstance(), FName(EmpireRoom::Map), true,
-        bTraining ? TEXT("EmpirePlayers=1?EmpireScenario=Rapid") : TEXT("listen?EmpirePlayers=5"));
+    if (SelectedMapId.IsEmpty())
+    {
+        SelectedMapId = TEXT("stonepass");
+    }
+    const FString Options = bTraining
+        ? FString::Printf(TEXT("EmpirePlayers=1?EmpireScenario=Rapid?EmpireMap=%s"), *SelectedMapId)
+        : FString::Printf(TEXT("listen?EmpirePlayers=5?EmpireMap=%s"), *SelectedMapId);
+    UGameplayStatics::OpenLevel(GetGameInstance(), FName(EmpireRoom::Map), true, Options);
 }
 
 bool UEmpireRoomSubsystem::Join(const FString& Host, const FString& Port)

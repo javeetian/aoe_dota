@@ -38,6 +38,8 @@ public:
     bool Reconnect();
     void LeaveToFront();
     const FString& GetStatus() const { return Status; }
+    const FString& GetSelectedMapId() const { return SelectedMapId; }
+    void SetSelectedMapId(FString Id);
 
 private:
     friend class AEmpirePlayerController;
@@ -66,6 +68,7 @@ private:
     FGuestSeat LastSeat;
     FString RequestedEndpoint;
     FString Status;
+    FString SelectedMapId = TEXT("stonepass");
     double JoinDeadline = 0.0;
     bool bRecovering = false;
     bool bReturnRequested = false;

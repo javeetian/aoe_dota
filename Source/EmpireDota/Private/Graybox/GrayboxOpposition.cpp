@@ -5,7 +5,7 @@
 
 void AEmpireGrayboxArena::StepRaid(int32 MatchSecond)
 {
-    const auto& Scenario = EmpireGraybox::ScenarioFor(bFiveSeatScenario);
+    const FEmpireMapScenario& Scenario = bFiveSeatScenario ? Layout.FiveSeat : Layout.Rapid;
     if (!bWarnedFirstRaid && MatchSecond >= Scenario.FirstRaidSecond - Scenario.WarningLead &&
         MatchSecond < Scenario.FirstRaidSecond)
     {
@@ -26,10 +26,13 @@ void AEmpireGrayboxArena::StepRaid(int32 MatchSecond)
     });
 
     using enum EEmpireEnemyRole;
+    // Raid spawns hug the enemy keep; offset from map enemy cell so mods relocate cleanly.
+    const FIntPoint Keep = Layout.Enemy;
     if (bFiveSeatScenario)
     {
         constexpr EEmpireEnemyRole Roles[]{Militia, Cavalry, Archer, Militia};
-        const FIntPoint Spawns[]{{9, 0}, {9, -1}, {9, 1}, {9, 2}};
+        const FIntPoint Spawns[]{
+            {Keep.X - 1, Keep.Y}, {Keep.X - 1, Keep.Y - 1}, {Keep.X - 1, Keep.Y + 1}, {Keep.X - 1, Keep.Y + 2}};
         const int32 WaveSize = NextRaidSecond == Scenario.FirstRaidSecond ? 3 : UE_ARRAY_COUNT(Roles);
         for (int32 Index = 0; Index < FMath::Min(WaveSize, EnemyCap - Alive); ++Index)
         {
@@ -38,7 +41,7 @@ void AEmpireGrayboxArena::StepRaid(int32 MatchSecond)
     }
     else if (Alive < EnemyCap)
     {
-        SpawnEnemy({9, -1}, Militia, true);
+        SpawnEnemy({Keep.X - 1, Keep.Y - 1}, Militia, true);
     }
     NextRaidSecond = MatchSecond + Scenario.RaidInterval;
 }

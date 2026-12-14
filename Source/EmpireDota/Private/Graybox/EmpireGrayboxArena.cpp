@@ -11,6 +11,7 @@
 #include "Graybox/EmpireGrayboxController.h"
 #include "Graybox/EmpireGrayboxGameMode.h"
 #include "Graybox/EmpireGrayboxVisuals.h"
+#include "Graybox/EmpireMapCatalog.h"
 #include "Graybox/GrayboxMap.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/App.h"
@@ -72,12 +73,13 @@ AEmpireGrayboxArena::AEmpireGrayboxArena()
 void AEmpireGrayboxArena::BeginPlay()
 {
     Super::BeginPlay();
+    const auto* Mode = GetWorld()->GetAuthGameMode<AEmpireGrayboxGameMode>();
+    Layout = EmpireMapCatalog::Resolve(Mode ? Mode->GetSelectedMapId() : TEXT("stonepass"));
+    bFiveSeatScenario = Mode && Mode->UsesFiveSeatScenario();
     BuildScenery();
     SetActorTickEnabled(HasAuthority());
     if (HasAuthority())
     {
-        const auto* Mode = GetWorld()->GetAuthGameMode<AEmpireGrayboxGameMode>();
-        bFiveSeatScenario = Mode && Mode->UsesFiveSeatScenario();
         SpawnBoardActors();
     }
 }
@@ -103,17 +105,13 @@ void AEmpireGrayboxArena::BuildScenery()
     {
         return;
     }
-    const FVector Scale((2 * HalfWidth + 1) * CellSize / 100.0,
-        (2 * HalfHeight + 1) * CellSize / 100.0, 0.30);
+    const FVector Scale((2 * Layout.HalfWidth + 1) * Layout.CellSize / 100.0,
+        (2 * Layout.HalfHeight + 1) * Layout.CellSize / 100.0, 0.30);
     Ground->AddInstance(FTransform(FQuat::Identity, FVector(0, 0, -15), Scale));
-    for (int32 Y = -HalfHeight; Y <= HalfHeight; ++Y)
+    for (const FIntPoint Cell : Layout.RidgeCells)
     {
-        const FIntPoint Cell(0, Y);
-        if (IsRidge(Cell))
-        {
-            Ridge->AddInstance(FTransform(FQuat::Identity, ToWorld(Cell) + FVector(0, 0, 58),
-                FVector(1.64, 1.77, 1.16)));
-        }
+        Ridge->AddInstance(FTransform(FQuat::Identity, ToWorld(Cell) + FVector(0, 0, 58),
+            FVector(1.64, 1.77, 1.16)));
     }
 
     if (BasicMaterial)
@@ -145,23 +143,24 @@ AEmpireGrayboxPiece* AEmpireGrayboxArena::SpawnPiece(FIntPoint Cell, const FEmpi
 void AEmpireGrayboxArena::SpawnBoardActors()
 {
     using namespace EmpireGraybox;
-    for (int32 Y = -HalfHeight; Y <= HalfHeight; ++Y)
+    for (const FIntPoint Cell : Layout.RidgeCells)
     {
-        if (const FIntPoint Cell(0, Y); IsRidge(Cell))
-        {
-            BlockedCells.Add(Cell);
-        }
+        BlockedCells.Add(Cell);
+    }
+    for (const FIntPoint Cell : Layout.ExtraBlocked)
+    {
+        BlockedCells.Add(Cell);
     }
 
-    BlockedCells.Add(Home);
-    BlockedCells.Add(Enemy);
-    BlockedCells.Add(Outpost);
-    const auto& Scenario = ScenarioFor(bFiveSeatScenario);
-    MainBase = SpawnPiece(Home, Structure(EEmpirePieceKind::FriendlyBase, 300));
-    SpawnPiece(Enemy, Structure(EEmpirePieceKind::EnemyBase, Scenario.EnemyBaseHealth));
-    Sentry = SpawnPiece(Outpost, Structure(EEmpirePieceKind::Outpost, Scenario.OutpostHealth));
+    BlockedCells.Add(Layout.Home);
+    BlockedCells.Add(Layout.Enemy);
+    BlockedCells.Add(Layout.Outpost);
+    const FEmpireMapScenario& Scenario = bFiveSeatScenario ? Layout.FiveSeat : Layout.Rapid;
+    MainBase = SpawnPiece(Layout.Home, Structure(EEmpirePieceKind::FriendlyBase, Layout.FriendlyBaseHealth));
+    SpawnPiece(Layout.Enemy, Structure(EEmpirePieceKind::EnemyBase, Scenario.EnemyBaseHealth));
+    Sentry = SpawnPiece(Layout.Outpost, Structure(EEmpirePieceKind::Outpost, Scenario.OutpostHealth));
 
-    for (const FIntPoint Plot : Plots)
+    for (const FIntPoint Plot : Layout.Plots)
     {
         if (auto* Site = SpawnPiece(Plot, Structure(EEmpirePieceKind::Plot, 0)))
         {
@@ -169,7 +168,7 @@ void AEmpireGrayboxArena::SpawnBoardActors()
             PlotActors.Add(Site);
         }
     }
-    for (const FResourceSite& Site : Resources)
+    for (const FEmpireMapResource& Site : Layout.Resources)
     {
         FEmpirePieceState Resource;
         Resource.Kind = EEmpirePieceKind::Resource;
@@ -181,12 +180,11 @@ void AEmpireGrayboxArena::SpawnBoardActors()
             BlockedCells.Add(Cell);
         }
     }
-    SpawnEnemy({8, 1}, EEmpireEnemyRole::Militia, false);
-    if (bFiveSeatScenario)
+    const TArray<FEmpireMapGarrison>& Wave = bFiveSeatScenario && Layout.GarrisonFiveSeat.Num() > 0
+        ? Layout.GarrisonFiveSeat : Layout.Garrison;
+    for (const FEmpireMapGarrison& Entry : Wave)
     {
-        SpawnEnemy({5, 1}, EEmpireEnemyRole::Militia, false);
-        SpawnEnemy({6, 1}, EEmpireEnemyRole::Archer, false);
-        SpawnEnemy({10, 2}, EEmpireEnemyRole::Archer, false);
+        SpawnEnemy(Entry.Cell, Entry.Role, false);
     }
     NextRaidSecond = Scenario.FirstRaidSecond;
 }
@@ -220,7 +218,7 @@ FIntPoint AEmpireGrayboxArena::SpawnNear(FIntPoint Cell, int32 Choice) const
             return Candidate;
         }
     }
-    return EmpireGraybox::FarmSpawns[0];
+    return Layout.FarmSpawns.Num() > 0 ? Layout.FarmSpawns[0] : EmpireGraybox::FarmSpawns[0];
 }
 
 const FEmpireMatchSnapshot* AEmpireGrayboxArena::Snapshot() const
@@ -292,7 +290,8 @@ void AEmpireGrayboxArena::Reconcile(const FEmpireMatchSnapshot& View)
 
         const int32 PlayerIndex = View.Players.IndexOfByPredicate([Id = Unit.OwnerId](const FEmpirePlayerView& P)
             { return P.PlayerId == Id; });
-        FIntPoint Cell = FarmSpawns[FMath::Clamp(PlayerIndex, 0, 4)];
+        const int32 SpawnIndex = FMath::Clamp(PlayerIndex, 0, FMath::Max(0, Layout.FarmSpawns.Num() - 1));
+        FIntPoint Cell = Layout.FarmSpawns.Num() > 0 ? Layout.FarmSpawns[SpawnIndex] : EmpireGraybox::FarmSpawns[0];
         if (Unit.SpawnBuildingId > 0)
         {
             for (const auto& Entry : PlotActors)
