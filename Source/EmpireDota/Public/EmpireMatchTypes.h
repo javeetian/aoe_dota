@@ -10,6 +10,13 @@ enum class EEmpireFacility : uint8
     None, MainBase, Barracks, ArcheryRange, Stable, Workshop, Castle
 };
 
+// Visual / roster nation. Seat (Barracks etc.) stays the military role.
+UENUM(BlueprintType)
+enum class EEmpireNation : uint8
+{
+    None, France, Britain, China, HolyRoman, Saracen
+};
+
 UENUM(BlueprintType)
 enum class EEmpireUnitType : uint8
 {
@@ -39,7 +46,7 @@ enum class EEmpireCommandResult : uint8
 UENUM(BlueprintType)
 enum class EEmpireCommandKind : uint8
 {
-    None, ChooseLoadout, SetReady, Train, Research
+    None, ChooseLoadout, ChooseNation, SetReady, Train, Research
 };
 
 USTRUCT(BlueprintType)
@@ -49,6 +56,7 @@ struct FEmpireCommand
 
     UPROPERTY(BlueprintReadWrite, Category = "Empire Dota") EEmpireCommandKind Kind = EEmpireCommandKind::None;
     UPROPERTY(BlueprintReadWrite, Category = "Empire Dota") EEmpireFacility Seat = EEmpireFacility::None;
+    UPROPERTY(BlueprintReadWrite, Category = "Empire Dota") EEmpireNation Nation = EEmpireNation::None;
     UPROPERTY(BlueprintReadWrite, Category = "Empire Dota") EEmpireUnitType Troop = EEmpireUnitType::None;
     UPROPERTY(BlueprintReadWrite, Category = "Empire Dota") EEmpireTechnology Upgrade = EEmpireTechnology::None;
     UPROPERTY(BlueprintReadWrite, Category = "Empire Dota") int32 BuildingId = 0;
@@ -72,6 +80,7 @@ struct FEmpirePlayerView
 
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") int32 PlayerId = 0;
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") EEmpireFacility Seat = EEmpireFacility::None;
+    UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") EEmpireNation Nation = EEmpireNation::France;
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") bool bReady = false;
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") bool bConnected = false;
     UPROPERTY(BlueprintReadOnly, Category = "Empire Dota") bool bStarterBuildingSpent = false;

@@ -176,6 +176,43 @@ inline const TCHAR* SeatRoleName(EEmpireFacility Seat)
     }
 }
 
+inline const TCHAR* NationName(EEmpireNation Nation)
+{
+    switch (Nation)
+    {
+    case EEmpireNation::France: return TEXT("France");
+    case EEmpireNation::Britain: return TEXT("Britain");
+    case EEmpireNation::China: return TEXT("China");
+    case EEmpireNation::HolyRoman: return TEXT("Holy Roman Empire");
+    case EEmpireNation::Saracen: return TEXT("Saracens");
+    default: return TEXT("Unassigned");
+    }
+}
+
+inline const TCHAR* NationContentFolder(EEmpireNation Nation)
+{
+    switch (Nation)
+    {
+    case EEmpireNation::Britain: return TEXT("Britain");
+    case EEmpireNation::China: return TEXT("China");
+    case EEmpireNation::HolyRoman: return TEXT("Holyroman");
+    case EEmpireNation::Saracen: return TEXT("Saracen");
+    default: return TEXT("France");
+    }
+}
+
+inline const TCHAR* NationAssetStem(EEmpireNation Nation)
+{
+    switch (Nation)
+    {
+    case EEmpireNation::Britain: return TEXT("britain");
+    case EEmpireNation::China: return TEXT("china");
+    case EEmpireNation::HolyRoman: return TEXT("holyroman");
+    case EEmpireNation::Saracen: return TEXT("saracen");
+    default: return TEXT("france");
+    }
+}
+
 inline const TCHAR* UnitName(EEmpireUnitType Unit)
 {
     switch (Unit)

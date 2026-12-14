@@ -4,6 +4,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
+#include "Graybox/GrayboxMap.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ObjectKey.h"
@@ -113,11 +114,15 @@ void Farmer(FBuilder& B, const FEmpirePieceState& State)
 
 void Sword(FBuilder& B)
 {
-    Footman(B, Blue, Iron);
+    // French royal swordsman: blue coat, gold cape/crest, kite shield.
+    Footman(B, Blue, Gold);
+    B.Add(Cube, {-10, 0, 46}, {8, 30, 40}, Gold); // cape panel
     B.Add(Sphere, {0, 0, 75}, {27, 28, 23}, Steel);
     B.Box({11, 0, 73}, {5, 22, 5}, Ink);
+    B.Add(Cube, {0, 0, 88}, {8, 8, 10}, Gold); // crest
     B.Add(Cube, {11, -23, 51}, {8, 28, 35}, Blue, {-28, -24, 0});
     B.Add(Cube, {15, -25, 53}, {6, 11, 20}, Azure, {-28, -24, 0});
+    B.Add(Cube, {17, -24, 55}, {4, 8, 8}, Gold, {-28, -24, 0}); // shield boss
     B.Beam({13, 27, 44}, {60, 33, 75}, 8, Steel);
     B.Beam({20, 19, 47}, {16, 36, 51}, 5, Gold);
 }
@@ -539,15 +544,23 @@ bool ResolveUnitContent(const FEmpirePieceState& State, FString& Nation, FString
         return false;
     }
 
-    Nation = CVarVisualNation.GetValueOnGameThread().TrimStartAndEnd();
-    if (Nation.IsEmpty())
+    // Piece nation from lobby selection; CVar remains a debug override when non-empty and piece has none.
+    if (State.Nation != EEmpireNation::None)
     {
-        Nation = TEXT("France");
+        Nation = EmpireGraybox::NationContentFolder(State.Nation);
     }
-    Nation[0] = FChar::ToUpper(Nation[0]);
-    for (int32 Index = 1; Index < Nation.Len(); ++Index)
+    else
     {
-        Nation[Index] = FChar::ToLower(Nation[Index]);
+        Nation = CVarVisualNation.GetValueOnGameThread().TrimStartAndEnd();
+        if (Nation.IsEmpty())
+        {
+            Nation = TEXT("France");
+        }
+        Nation[0] = FChar::ToUpper(Nation[0]);
+        for (int32 Index = 1; Index < Nation.Len(); ++Index)
+        {
+            Nation[Index] = FChar::ToLower(Nation[Index]);
+        }
     }
     return true;
 }

@@ -154,6 +154,32 @@ Decision MatchRules::ChooseLoadout(PlayerId player, Facility seat)
     return Decision::Accepted;
 }
 
+Decision MatchRules::ChooseNation(PlayerId player, Nation nation)
+{
+    if (CurrentPhase != Phase::Lobby)
+    {
+        return Decision::WrongPhase;
+    }
+    const auto found = Players.find(player);
+    if (found == Players.end() || !found->second.Connected)
+    {
+        return Decision::PlayerUnavailable;
+    }
+    if (nation == Nation::None || static_cast<std::uint8_t>(nation) > static_cast<std::uint8_t>(Nation::Saracen))
+    {
+        return Decision::InvalidLoadout;
+    }
+
+    auto& state = found->second;
+    if (state.Nation != nation)
+    {
+        state.Nation = nation;
+        // Changing look mid-lobby should not keep a stale ready flag.
+        state.Ready = false;
+    }
+    return Decision::Accepted;
+}
+
 Decision MatchRules::SetReady(PlayerId player, bool ready)
 {
     if (CurrentPhase != Phase::Lobby)

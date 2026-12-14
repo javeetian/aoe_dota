@@ -32,7 +32,9 @@ FString PieceName(const FEmpirePieceState& State)
     case EEmpirePieceKind::Facility: return FacilityName(State.Facility);
     case EEmpirePieceKind::Resource: return ResourceName(State.Resource);
     case EEmpirePieceKind::FriendlyUnit:
-        return FString::Printf(TEXT("P%d %s"), State.PlayerId, UnitName(State.Unit));
+        return State.Nation != EEmpireNation::None
+            ? FString::Printf(TEXT("P%d %s %s"), State.PlayerId, NationName(State.Nation), UnitName(State.Unit))
+            : FString::Printf(TEXT("P%d %s"), State.PlayerId, UnitName(State.Unit));
     default: return {};
     }
 }
@@ -131,26 +133,28 @@ void AEmpireGrayboxHUD::DrawLobby(const AEmpireGrayboxController& Player, const 
     DrawRect(Accent, (Canvas->ClipX - Width) * 0.5f, Top, Width, 3.0f);
     DrawCentered(TEXT("EMPIRE DOTA"), Top + 19, FLinearColor::White, 2.2f);
     DrawCentered(View.RequiredPlayers == 1 ? TEXT("STONEPASS / TRAINING") : TEXT("STONEPASS / CO-OP"), Top + 61, Accent, 1.05f);
-    DrawCentered(TEXT("1 Barracks (Sword + Spear)    2 Archer"), Top + 95, Muted, 1.1f);
-    DrawCentered(TEXT("3 Knight    4 Ram    5 Guard"), Top + 117, Muted, 1.1f);
-    DrawCentered(TEXT("Press a number to choose. Enter toggles ready."), Top + 148, FLinearColor::White, 1.1f);
+    DrawCentered(TEXT("1 Barracks (Sword + Spear)    2 Archer    3 Knight    4 Ram    5 Guard"), Top + 92, Muted, 1.05f);
+    DrawCentered(TEXT("Z France  X Britain  C China  V Holy Roman  N Saracens"), Top + 114, Muted, 1.05f);
+    DrawCentered(TEXT("Choose role + nation, then Enter to ready."), Top + 140, FLinearColor::White, 1.1f);
 
     int32 ReadyCount = 0;
     FString Team;
     for (const auto& Seat : View.Players)
     {
         ReadyCount += Seat.bReady ? 1 : 0;
-        Team += FString::Printf(TEXT("P%d: %s%s  "), Seat.PlayerId,
-            Seat.Seat == EEmpireFacility::None ? TEXT("-") : SeatRoleName(Seat.Seat), Seat.bReady ? TEXT("*") : TEXT(""));
+        Team += FString::Printf(TEXT("P%d: %s/%s%s  "), Seat.PlayerId,
+            Seat.Seat == EEmpireFacility::None ? TEXT("-") : SeatRoleName(Seat.Seat),
+            NationName(Seat.Nation), Seat.bReady ? TEXT("*") : TEXT(""));
     }
     DrawCentered(FString::Printf(TEXT("Players %d/%d  |  Ready %d/%d"), View.Players.Num(), View.RequiredPlayers,
-        ReadyCount, View.RequiredPlayers), Top + 179, Accent, 1.15f);
-    DrawCentered(Team, Top + 206, Muted);
+        ReadyCount, View.RequiredPlayers), Top + 172, Accent, 1.15f);
+    DrawCentered(Team, Top + 198, Muted);
     if (const auto* Me = Player.GetLocalPlayerView())
     {
-        DrawCentered(FString::Printf(TEXT("You: P%d  /  %s  /  %s"), Me->PlayerId,
-            Me->Seat == EEmpireFacility::None ? TEXT("No role selected") : SeatRoleName(Me->Seat),
-            Me->bReady ? TEXT("Ready") : TEXT("Not ready")), Top + 235, Good, 1.05f);
+        DrawCentered(FString::Printf(TEXT("You: P%d  /  %s  /  %s  /  %s"), Me->PlayerId,
+            Me->Seat == EEmpireFacility::None ? TEXT("No role") : SeatRoleName(Me->Seat),
+            NationName(Me->Nation),
+            Me->bReady ? TEXT("Ready") : TEXT("Not ready")), Top + 228, Good, 1.05f);
     }
 }
 
@@ -169,8 +173,9 @@ void AEmpireGrayboxHUD::DrawMatch(const AEmpireGrayboxController& Player, const 
         View.FarmerCarryCapacity), Muted, 16, 36);
     if (const auto* Me = Player.GetLocalPlayerView())
     {
-        const FString Status = FString::Printf(TEXT("P%d  %s  |  Slots %d/12  |  %02d:%02d"), Me->PlayerId,
-            SeatRoleName(Me->Seat), Me->PopulationUsed, View.ElapsedSeconds / 60, View.ElapsedSeconds % 60);
+        const FString Status = FString::Printf(TEXT("P%d  %s  %s  |  Slots %d/12  |  %02d:%02d"), Me->PlayerId,
+            SeatRoleName(Me->Seat), NationName(Me->Nation), Me->PopulationUsed,
+            View.ElapsedSeconds / 60, View.ElapsedSeconds % 60);
         float Width, Height;
         GetTextSize(Status, Width, Height, nullptr, 1.15f);
         DrawText(Status, Good, Canvas->ClipX - Width - 16, 12, nullptr, 1.15f);

@@ -2,7 +2,7 @@
 
 Nation-keyed placeholder pipeline: **config → mesh → (optional Blender FBX) → UE import report**.
 
-Game units are per-nation. The same logical troop (`swordsman`, `knight`, …) gets a distinct mesh/material kit per nation. Runtime nation selection is not wired yet; this factory only produces the asset layout the game will consume later.
+Game units are per-nation. The same logical troop (`swordsman`, `knight`, …) gets a distinct mesh/material kit per nation. Lobby nation pick (buttons or Z/X/C/V/N) stamps the owner nation onto spawned pieces so swordsmen load `/Game/Units/{Nation}/Swordsman`.
 
 ## First slice
 
@@ -30,7 +30,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\AssetFactory.ps1 -
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\AssetFactory.ps1 -Asset britain_swordsman -Rig -ImportUe
 ```
 
-In-game, friendly swordsmen prefer `SK_<nation>_swordsman` with `Anim/AS_Idle|Walk|Attack`. If missing, fall back to the static mesh, then graybox. `Empire.VisualNation` defaults to `France`.
+In-game, friendly swordsmen prefer `SK_<nation>_swordsman` with `Anim/AS_Idle|Walk|Attack` from the owner's lobby nation. If missing, fall back to the static mesh, then graybox. `Empire.VisualNation` is only a debug fallback when a piece has no nation.
 
 ## Layout
 

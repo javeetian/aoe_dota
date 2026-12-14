@@ -346,7 +346,8 @@ void AEmpireGrayboxHUD::DrawTacticalPanels(const AEmpireGrayboxController& Playe
         const auto Production = ReadSeatProduction(View, Seat.Seat);
         const bool bMe = Seat.PlayerId == LocalId;
         const FLinearColor Color = !Seat.bConnected ? TacticsMuted : bMe ? TacticsOwn : FLinearColor::White;
-        TextAt(TeamOrigin, FString::Printf(TEXT("P%d %s%s"), Seat.PlayerId, SeatRoleName(Seat.Seat),
+        TextAt(TeamOrigin, FString::Printf(TEXT("P%d %s/%s%s"), Seat.PlayerId, SeatRoleName(Seat.Seat),
+            NationName(Seat.Nation),
             bMe ? TEXT(" (you)") : !Seat.bConnected ? TEXT(" (offline)") : TEXT("")), 9, RowY, 124, Color);
         TextAt(TeamOrigin, FString::FromInt(Army), 140, RowY, 43, Color);
         TextAt(TeamOrigin, DescribeWorker(View, Seat, Worker), 188, RowY, 101, Color);

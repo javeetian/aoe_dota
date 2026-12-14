@@ -103,6 +103,10 @@ void AEmpireGrayboxController::SetupInputComponent()
     InputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &AEmpireGrayboxController::FocusTeamSignal);
     InputComponent->BindKey(EKeys::Enter, IE_Pressed, this, &AEmpireGrayboxController::ToggleReady);
     InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AEmpireGrayboxController::ToggleRoomMenu);
+    for (const FKey Key : {EKeys::Z, EKeys::X, EKeys::C, EKeys::V, EKeys::N})
+    {
+        InputComponent->BindKey(Key, IE_Pressed, this, &AEmpireGrayboxController::NationPressed);
+    }
     InputComponent->BindAxisKey(EKeys::MouseWheelAxis, this, &AEmpireGrayboxController::ZoomWheel);
     InputComponent->BindAxisKey(EKeys::MouseX, this, &AEmpireGrayboxController::LookDirectX);
     InputComponent->BindAxisKey(EKeys::MouseY, this, &AEmpireGrayboxController::LookDirectY);
@@ -525,6 +529,29 @@ void AEmpireGrayboxController::NumberPressed(FKey Key)
     }
 }
 
+void AEmpireGrayboxController::NationPressed(FKey Key)
+{
+    const auto* View = GetSnapshot();
+    if (!View || View->bFrontMenu || View->Phase != EEmpireMatchPhase::Lobby)
+    {
+        return;
+    }
+    EEmpireNation Choice = EEmpireNation::None;
+    if (Key == EKeys::Z) { Choice = EEmpireNation::France; }
+    else if (Key == EKeys::X) { Choice = EEmpireNation::Britain; }
+    else if (Key == EKeys::C) { Choice = EEmpireNation::China; }
+    else if (Key == EKeys::V) { Choice = EEmpireNation::HolyRoman; }
+    else if (Key == EKeys::N) { Choice = EEmpireNation::Saracen; }
+    if (Choice == EEmpireNation::None)
+    {
+        return;
+    }
+    FEmpireCommand Order;
+    Order.Kind = EEmpireCommandKind::ChooseNation;
+    Order.Nation = Choice;
+    ServerSubmitCommand(Order);
+}
+
 void AEmpireGrayboxController::SaveControlGroup(FKey Key)
 {
     if (const int32 Index = NumberIndex(Key); Index != INDEX_NONE)
@@ -730,7 +757,8 @@ void AEmpireGrayboxController::OnRuleCommandResolved(EEmpireCommandKind Kind, EE
     }
     switch (Kind)
     {
-    case EEmpireCommandKind::ChooseLoadout: ShowFeedback(TEXT("Role selected. Press Enter when ready.")); break;
+    case EEmpireCommandKind::ChooseLoadout: ShowFeedback(TEXT("Role selected. Choose a nation, then press Enter.")); break;
+    case EEmpireCommandKind::ChooseNation: ShowFeedback(TEXT("Nation selected. Press Enter when ready.")); break;
     case EEmpireCommandKind::SetReady: Feedback.Reset(); break;
     case EEmpireCommandKind::Train: ShowFeedback(TEXT("Training started.")); break;
     case EEmpireCommandKind::Research: ShowFeedback(TEXT("Research started.")); break;

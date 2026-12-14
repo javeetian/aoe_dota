@@ -20,6 +20,11 @@ enum class Facility : std::uint8_t
     None, MainBase, Barracks, ArcheryRange, Stable, Workshop, Castle
 };
 
+enum class Nation : std::uint8_t
+{
+    None, France, Britain, China, HolyRoman, Saracen
+};
+
 enum class UnitType : std::uint8_t
 {
     None, Farmer, Swordsman, Spearman, Archer, Knight, Ram, Guard
@@ -70,6 +75,7 @@ struct UnitBonuses
 struct PlayerState
 {
     Facility Seat = Facility::None;
+    Nation Nation = Nation::France;
     bool Ready = false;
     bool Connected = true;
     bool StarterBuildingSpent = false;
@@ -128,6 +134,7 @@ public:
     bool ReleaseLobbyReservations();
     bool ResetRound();
     Decision ChooseLoadout(PlayerId player, Facility seat);
+    Decision ChooseNation(PlayerId player, Nation nation);
     Decision SetReady(PlayerId player, bool ready);
 
     // Called only after the world has validated the construction site.

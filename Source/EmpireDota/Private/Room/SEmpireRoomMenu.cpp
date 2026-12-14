@@ -7,6 +7,7 @@
 #include "GameFramework/GameUserSettings.h"
 #include "Graybox/EmpireBaseAlarm.h"
 #include "Graybox/EmpireGrayboxController.h"
+#include "Graybox/GrayboxMap.h"
 #include "Graybox/GrayboxRoundReport.h"
 #include "IPAddress.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -315,12 +316,12 @@ TSharedRef<SWidget> SEmpireRoomMenu::RoomPage()
         const auto* Player = Controller();
         if (View && View->RequiredPlayers == 1)
         {
-            return Text(TEXT("Choose a role, then click Ready or press Enter to begin your lesson. Barracks trains both infantry."));
+            return Text(TEXT("Choose a role and nation, then Ready / Enter. Barracks trains both infantry; nation sets unit looks."));
         }
         return IsHost() && View && View->RequiredPlayers > 1 && Player
-            ? FText::FromString(FString::Printf(TEXT("Share this PC's LAN IPv4 or hostname and UDP port %d."),
+            ? FText::FromString(FString::Printf(TEXT("Share this PC's LAN IPv4 or hostname and UDP port %d. Each player picks a role and nation."),
                 ListenPort(*Player->GetWorld())))
-            : Text(TEXT("Choose a military role. Barracks trains both infantry; the first infantry of either type is free."));
+            : Text(TEXT("Choose a military role and nation. Barracks trains both infantry; nation changes unit models."));
     }));
     Panel->AddSlot().AutoHeight().Padding(0, 0, 0, 6)[Label(DynamicText([this]()
     {
@@ -333,7 +334,8 @@ TSharedRef<SWidget> SEmpireRoomMenu::RoomPage()
         {
             Connected += Player.bConnected ? 1 : 0;
             Ready += Player.bConnected && Player.bReady ? 1 : 0;
-            Roster += FString::Printf(TEXT("   P%d%s%s"), Player.PlayerId,
+            Roster += FString::Printf(TEXT("   P%d %s%s%s"), Player.PlayerId,
+                EmpireGraybox::NationName(Player.Nation),
                 &Player == Me ? TEXT(" (you)") : TEXT(""), Player.bConnected ? TEXT("") : TEXT(" (reserved)"));
         }
         return FText::FromString(FString::Printf(TEXT("%d/%d connected   /   %d/%d ready\n%s"), Connected,
@@ -347,6 +349,16 @@ TSharedRef<SWidget> SEmpireRoomMenu::RoomPage()
         + SUniformGridPanel::Slot(0, 1)[Role(TEXT("3   Knight"), TEXT("Stable / mobile cavalry"), Stable)]
         + SUniformGridPanel::Slot(1, 1)[Role(TEXT("4   Ram"), TEXT("Workshop / siege"), Workshop)]
         + SUniformGridPanel::Slot(0, 2)[Role(TEXT("5   Guard"), TEXT("Castle / escorts allies"), Castle)]
+    ];
+    Panel->AddSlot().AutoHeight().Padding(0, 8, 0, 2)[Label(Text(TEXT("Nation (unit look)")), 13, Gold)];
+    Panel->AddSlot().AutoHeight().Padding(0, 2)
+    [
+        SNew(SUniformGridPanel).SlotPadding(FMargin(3))
+        + SUniformGridPanel::Slot(0, 0)[Nation(TEXT("France"), TEXT("Blue / gold royal infantry"), EEmpireNation::France)]
+        + SUniformGridPanel::Slot(1, 0)[Nation(TEXT("Britain"), TEXT("Red / white infantry"), EEmpireNation::Britain)]
+        + SUniformGridPanel::Slot(0, 1)[Nation(TEXT("China"), TEXT("Crimson / gold infantry"), EEmpireNation::China)]
+        + SUniformGridPanel::Slot(1, 1)[Nation(TEXT("Holy Roman"), TEXT("Black / gold infantry"), EEmpireNation::HolyRoman)]
+        + SUniformGridPanel::Slot(0, 2)[Nation(TEXT("Saracens"), TEXT("Teal / gold infantry"), EEmpireNation::Saracen)]
     ];
     auto ReadyButton = Action(DynamicText([this]()
         { const auto* Me = LocalSeat(); return Text(Me && Me->bReady ? TEXT("Not ready   [Enter]") : TEXT("Ready   [Enter]")); }),
@@ -413,6 +425,31 @@ TSharedRef<SWidget> SEmpireRoomMenu::Role(const TCHAR* Name, const TCHAR* Descri
         const auto* Owner = Occupant(Seat);
         const auto* Me = LocalSeat();
         return Me && (!Owner || Owner == Me);
+    }));
+    return Button;
+}
+
+TSharedRef<SWidget> SEmpireRoomMenu::Nation(const TCHAR* Name, const TCHAR* Description, EEmpireNation Choice)
+{
+    auto Button = Action(DynamicText([this, Name, Description, Choice]()
+    {
+        const auto* Me = LocalSeat();
+        const bool bMine = Me && Me->Nation == Choice;
+        return FText::FromString(FString::Printf(TEXT("%s%s\n%s"), Name, bMine ? TEXT("   [selected]") : TEXT(""),
+            Description));
+    }), FSimpleDelegate::CreateLambda([this, Choice]()
+    {
+        if (auto* Player = Controller())
+        {
+            FEmpireCommand Command;
+            Command.Kind = EEmpireCommandKind::ChooseNation;
+            Command.Nation = Choice;
+            Player->ServerSubmitCommand(Command);
+        }
+    }));
+    Button->SetEnabled(TAttribute<bool>::CreateLambda([this]()
+    {
+        return LocalSeat() != nullptr;
     }));
     return Button;
 }

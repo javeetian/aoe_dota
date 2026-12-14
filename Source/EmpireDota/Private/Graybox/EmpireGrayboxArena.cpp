@@ -309,6 +309,10 @@ void AEmpireGrayboxArena::Reconcile(const FEmpireMatchSnapshot& View)
         State.Unit = Unit.Type;
         State.RuleId = Unit.UnitId;
         State.PlayerId = Unit.OwnerId;
+        if (PlayerIndex != INDEX_NONE)
+        {
+            State.Nation = View.Players[PlayerIndex].Nation;
+        }
         if (auto* Body = SpawnPiece(Cell, State))
         {
             FriendlyUnits.Add(Unit.UnitId, Body);

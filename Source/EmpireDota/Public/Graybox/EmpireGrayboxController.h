@@ -84,6 +84,7 @@ private:
     void RightPressed();
     void ToggleBuild();
     void NumberPressed(FKey Key);
+    void NationPressed(FKey Key);
     void SaveControlGroup(FKey Key);
     void UseControlGroup(int32 Slot, bool bSave);
     bool HandleTacticalPointer(const FVector2D& Cursor, bool bFocusMap = false);

@@ -31,6 +31,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Prototype.ps1 Menu
 
 ```json
 {"kind":"ChooseLoadout","seat":"Barracks"}
+{"kind":"ChooseNation","nation":"France"}
 {"kind":"SetReady","ready":true}
 {"kind":"Train","troop":"Swordsman","buildingId":5}
 {"kind":"Research","upgrade":"CarryCapacity","buildingId":1}
@@ -67,6 +68,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Prototype.ps1 Menu
 python .\Scripts\agent_api.py --base http://127.0.0.1:8787 health
 python .\Scripts\agent_api.py state
 python .\Scripts\agent_api.py choose Barracks
+python .\Scripts\agent_api.py nation France
 python .\Scripts\agent_api.py ready
 python .\Scripts\agent_api.py gather 2 -8 -4
 ```

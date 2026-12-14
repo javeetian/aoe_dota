@@ -64,6 +64,12 @@ def main() -> None:
     choose = sub.add_parser("choose")
     choose.add_argument("seat", choices=["Barracks", "ArcheryRange", "Stable", "Workshop", "Castle"])
 
+    nation = sub.add_parser("nation")
+    nation.add_argument(
+        "nation",
+        choices=["France", "Britain", "China", "HolyRoman", "Saracen"],
+    )
+
     ready = sub.add_parser("ready")
     ready.add_argument("--value", type=lambda v: v.lower() != "false", default=True)
 
@@ -110,6 +116,8 @@ def main() -> None:
         result = agent.state()
     elif args.cmd == "choose":
         result = agent.command(kind="ChooseLoadout", seat=args.seat)
+    elif args.cmd == "nation":
+        result = agent.command(kind="ChooseNation", nation=args.nation)
     elif args.cmd == "ready":
         result = agent.command(kind="SetReady", ready=bool(args.value))
     elif args.cmd == "train":

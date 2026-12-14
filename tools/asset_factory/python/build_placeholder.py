@@ -116,9 +116,9 @@ def nation_colors(nation_id: str) -> dict[str, tuple[int, int, int]]:
     }
 
 
-def infantry_boxes() -> list[Box]:
+def infantry_boxes(nation: str = "france") -> list[Box]:
     # Centimeters, +X forward, Z up, ground at Z=0. Matches graybox convention.
-    return [
+    boxes = [
         Box((0, -10, 7), (20, 12, 14), "ink"),
         Box((0, 10, 7), (20, 12, 14), "ink"),
         Box((0, -10, 22), (14, 12, 18), "primary"),
@@ -131,6 +131,16 @@ def infantry_boxes() -> list[Box]:
         Box((6, -18, 48), (8, 10, 10), "oak"),  # hilt
         Box((8, 16, 42), (6, 18, 24), "secondary"),  # shield
     ]
+    if nation == "france":
+        # Royal cape, crest plume, and gold shield boss for a clearer French silhouette.
+        boxes.extend(
+            [
+                Box((-10, 0, 46), (8, 30, 38), "secondary"),
+                Box((0, 0, 92), (8, 8, 10), "accent"),
+                Box((10, 16, 48), (4, 8, 8), "accent"),
+            ]
+        )
+    return boxes
 
 
 def box_triangles(box: Box) -> tuple[list[tuple[float, float, float]], list[tuple[int, int, int]]]:
@@ -222,7 +232,7 @@ def main() -> None:
     mesh_dir = out_dir / "mesh"
     mesh_dir.mkdir(parents=True, exist_ok=True)
 
-    boxes = infantry_boxes()
+    boxes = infantry_boxes(nation)
     obj_path, mtl_path, vertex_count, tri_count = write_obj_mtl(mesh_dir, asset_id, boxes, colors)
 
     max_tris = int(config.get("qa", {}).get("max_triangles_lod0", 2000))

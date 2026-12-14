@@ -35,6 +35,7 @@ EEmpireResourceKind DisplayedCargo(const FEmpirePieceState& State)
 bool HasStyleChanged(const FEmpirePieceState& Before, const FEmpirePieceState& After)
 {
     return Before.Kind != After.Kind || Before.Unit != After.Unit || Before.EnemyRole != After.EnemyRole ||
+        Before.Nation != After.Nation ||
         (After.Kind == EEmpirePieceKind::Facility &&
             (Before.Facility != After.Facility || Before.bConstructing != After.bConstructing)) ||
         (After.Kind == EEmpirePieceKind::Resource &&

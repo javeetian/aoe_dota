@@ -39,6 +39,7 @@ struct FEmpirePieceState
     UPROPERTY() EEmpirePieceKind Kind = EEmpirePieceKind::None;
     UPROPERTY() EEmpireUnitType Unit = EEmpireUnitType::None;
     UPROPERTY() EEmpireFacility Facility = EEmpireFacility::None;
+    UPROPERTY() EEmpireNation Nation = EEmpireNation::None;
     UPROPERTY() EEmpireResourceKind Resource = EEmpireResourceKind::None;
     UPROPERTY() int32 RuleId = 0;
     UPROPERTY() int32 PlayerId = 0;

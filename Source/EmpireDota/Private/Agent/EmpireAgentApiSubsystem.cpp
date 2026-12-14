@@ -352,6 +352,7 @@ bool UEmpireAgentApiSubsystem::HandleState(const FHttpServerRequest& Request, co
         const auto Row = MakeShared<FJsonObject>();
         Row->SetNumberField(TEXT("playerId"), Entry.PlayerId);
         Row->SetStringField(TEXT("seat"), EnumName(Entry.Seat));
+        Row->SetStringField(TEXT("nation"), EnumName(Entry.Nation));
         Row->SetBoolField(TEXT("ready"), Entry.bReady);
         Row->SetBoolField(TEXT("connected"), Entry.bConnected);
         Row->SetBoolField(TEXT("starterBuildingSpent"), Entry.bStarterBuildingSpent);
@@ -483,13 +484,17 @@ bool UEmpireAgentApiSubsystem::HandleCommand(const FHttpServerRequest& Request, 
         Command.Kind == EEmpireCommandKind::None)
     {
         OnComplete(ErrorResponse(EHttpServerResponseCodes::BadRequest,
-            TEXT("kind must be ChooseLoadout, SetReady, Train, or Research.")));
+            TEXT("kind must be ChooseLoadout, ChooseNation, SetReady, Train, or Research.")));
         return true;
     }
 
     if (FString Seat; Body->TryGetStringField(TEXT("seat"), Seat))
     {
         ParseEnum(Seat, Command.Seat);
+    }
+    if (FString Nation; Body->TryGetStringField(TEXT("nation"), Nation))
+    {
+        ParseEnum(Nation, Command.Nation);
     }
     if (FString Troop; Body->TryGetStringField(TEXT("troop"), Troop))
     {
