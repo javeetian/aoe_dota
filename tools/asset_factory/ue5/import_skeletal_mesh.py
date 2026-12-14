@@ -54,6 +54,13 @@ def main() -> None:
         unreal.log_error(result["error"])
         return
 
+    # Mounted pair: keep horse/rider clips in separate folders so names do not collide.
+    lower_name = asset_name.lower()
+    if "horse" in lower_name:
+        anim_dest = f"{dest}/Anim/Horse"
+    elif "rider" in lower_name:
+        anim_dest = f"{dest}/Anim/Rider"
+
     unreal.EditorAssetLibrary.make_directory(dest)
     unreal.EditorAssetLibrary.make_directory(anim_dest)
 
@@ -94,8 +101,14 @@ def main() -> None:
 
     def canonical_anim_name(path: str) -> str:
         lower = path.lower()
+        if "gallop" in lower:
+            return "AS_Gallop"
         if "attack" in lower:
             return "AS_Attack"
+        if "death" in lower:
+            return "AS_Death"
+        if "hit" in lower:
+            return "AS_Hit"
         if "walk" in lower:
             return "AS_Walk"
         if "idle" in lower:

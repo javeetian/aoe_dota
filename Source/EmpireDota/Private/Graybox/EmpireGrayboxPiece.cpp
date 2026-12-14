@@ -7,6 +7,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Graybox/EmpireGrayboxVisuals.h"
+#include "Graybox/GrayboxMap.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/App.h"
 #include "Net/UnrealNetwork.h"
@@ -273,14 +274,23 @@ void AEmpireGrayboxPiece::RebuildVisuals()
     VisualHeight = 0.0;
     int32 Used = 0;
     bUsesSkeletal = false;
+    bUsesMounted = false;
     bPlayingWalk = false;
     bAttackAnimLatched = false;
     IdleAnim = WalkAnim = AttackAnim = nullptr;
+    HorseIdleAnim = HorseWalkAnim = HorseGallopAnim = nullptr;
+    RiderIdleAnim = RiderWalkAnim = RiderAttackAnim = nullptr;
     if (SkelVisual)
     {
         SkelVisual->SetHiddenInGame(true);
         SkelVisual->SetSkeletalMesh(nullptr);
         SkelVisual->Stop();
+    }
+    if (RiderSkelVisual)
+    {
+        RiderSkelVisual->SetHiddenInGame(true);
+        RiderSkelVisual->SetSkeletalMesh(nullptr);
+        RiderSkelVisual->Stop();
     }
 
     if (USkeletalMesh* AuthoredSkel = LoadAuthoredUnitSkeletalMesh(Piece))
@@ -300,13 +310,74 @@ void AEmpireGrayboxPiece::RebuildVisuals()
         SkelVisual->SetSkeletalMesh(AuthoredSkel);
         SkelVisual->SetRelativeTransform(FTransform::Identity);
         SkelVisual->SetHiddenInGame(false);
-        IdleAnim = LoadAuthoredUnitAnim(Piece, TEXT("AS_Idle"));
-        WalkAnim = LoadAuthoredUnitAnim(Piece, TEXT("AS_Walk"));
-        AttackAnim = LoadAuthoredUnitAnim(Piece, TEXT("AS_Attack"));
-        if (IdleAnim)
+
+        const bool bMounted = IsMountedUnit(Piece);
+        bUsesMounted = false;
+        if (bMounted)
         {
-            SkelVisual->PlayAnimation(IdleAnim, true);
+            // LoadAuthoredUnitSkeletalMesh already returned the horse when present.
+            const FString NationFolder = Piece.Nation != EEmpireNation::None
+                ? EmpireGraybox::NationContentFolder(Piece.Nation)
+                : FString(TEXT("France"));
+            const FString RiderStem = FString::Printf(TEXT("SK_%s_knight_rider"), *NationFolder.ToLower());
+            if (USkeletalMesh* RiderMesh = LoadAuthoredUnitSkeletalMeshNamed(Piece, *RiderStem))
+            {
+                if (!RiderSkelVisual)
+                {
+                    RiderSkelVisual = NewObject<USkeletalMeshComponent>(this, NAME_None, RF_Transient);
+                    RiderSkelVisual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                    RiderSkelVisual->SetGenerateOverlapEvents(false);
+                    RiderSkelVisual->SetCanEverAffectNavigation(false);
+                    RiderSkelVisual->SetCastShadow(true);
+                    AddInstanceComponent(RiderSkelVisual);
+                    RiderSkelVisual->RegisterComponent();
+                }
+                const FName SaddleSocket(TEXT("socket_saddle"));
+                if (SkelVisual->DoesSocketExist(SaddleSocket))
+                {
+                    RiderSkelVisual->AttachToComponent(
+                        SkelVisual.Get(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, SaddleSocket);
+                }
+                else
+                {
+                    RiderSkelVisual->AttachToComponent(
+                        SkelVisual.Get(), FAttachmentTransformRules::KeepRelativeTransform);
+                    RiderSkelVisual->SetRelativeLocation(FVector(18.0f, 0.0f, 95.0f));
+                }
+                RiderSkelVisual->SetSkeletalMesh(RiderMesh);
+                RiderSkelVisual->SetHiddenInGame(false);
+                HorseIdleAnim = LoadAuthoredUnitAnimInFolder(Piece, TEXT("Horse"), TEXT("AS_Idle"));
+                HorseWalkAnim = LoadAuthoredUnitAnimInFolder(Piece, TEXT("Horse"), TEXT("AS_Walk"));
+                HorseGallopAnim = LoadAuthoredUnitAnimInFolder(Piece, TEXT("Horse"), TEXT("AS_Gallop"));
+                RiderIdleAnim = LoadAuthoredUnitAnimInFolder(Piece, TEXT("Rider"), TEXT("AS_Idle"));
+                RiderWalkAnim = LoadAuthoredUnitAnimInFolder(Piece, TEXT("Rider"), TEXT("AS_Walk"));
+                RiderAttackAnim = LoadAuthoredUnitAnimInFolder(Piece, TEXT("Rider"), TEXT("AS_Attack"));
+                IdleAnim = HorseIdleAnim;
+                WalkAnim = HorseWalkAnim ? HorseWalkAnim : HorseGallopAnim;
+                AttackAnim = RiderAttackAnim;
+                if (IdleAnim)
+                {
+                    SkelVisual->PlayAnimation(IdleAnim, true);
+                }
+                if (RiderIdleAnim && RiderSkelVisual)
+                {
+                    RiderSkelVisual->PlayAnimation(RiderIdleAnim, true);
+                }
+                bUsesMounted = true;
+            }
         }
+
+        if (!bUsesMounted)
+        {
+            IdleAnim = LoadAuthoredUnitAnim(Piece, TEXT("AS_Idle"));
+            WalkAnim = LoadAuthoredUnitAnim(Piece, TEXT("AS_Walk"));
+            AttackAnim = LoadAuthoredUnitAnim(Piece, TEXT("AS_Attack"));
+            if (IdleAnim)
+            {
+                SkelVisual->PlayAnimation(IdleAnim, true);
+            }
+        }
+
         VisualHeight = AuthoredSkel->GetBounds().BoxExtent.Z * 2.0;
         bUsesSkeletal = true;
         bHasVisuals = true;
@@ -499,7 +570,57 @@ void AEmpireGrayboxPiece::Tick(float DeltaSeconds)
             VisualRoot->SetRelativeLocationAndRotation(FVector::ZeroVector, FRotator(0, VisualYaw, 0));
             LeftStride->SetRelativeLocation(FVector::ZeroVector);
             RightStride->SetRelativeLocation(FVector::ZeroVector);
-            if (bActing && AttackAnim && !bAttackAnimLatched)
+            if (bUsesMounted && RiderSkelVisual)
+            {
+                if (bActing && RiderAttackAnim && !bAttackAnimLatched)
+                {
+                    RiderSkelVisual->PlayAnimation(RiderAttackAnim, false);
+                    bAttackAnimLatched = true;
+                    bPlayingWalk = false;
+                }
+                else if (!bActing)
+                {
+                    bAttackAnimLatched = false;
+                    const bool bWantWalk = StrideHold > 0;
+                    if (bWantWalk != bPlayingWalk || !SkelVisual->IsPlaying())
+                    {
+                        if (bWantWalk)
+                        {
+                            UAnimSequence* HorseMove = HorseGallopAnim ? HorseGallopAnim : HorseWalkAnim;
+                            if (!HorseMove)
+                            {
+                                HorseMove = WalkAnim;
+                            }
+                            if (HorseMove)
+                            {
+                                SkelVisual->PlayAnimation(HorseMove, true);
+                            }
+                            if (RiderWalkAnim)
+                            {
+                                RiderSkelVisual->PlayAnimation(RiderWalkAnim, true);
+                            }
+                            bPlayingWalk = true;
+                        }
+                        else
+                        {
+                            if (HorseIdleAnim)
+                            {
+                                SkelVisual->PlayAnimation(HorseIdleAnim, true);
+                            }
+                            else if (IdleAnim)
+                            {
+                                SkelVisual->PlayAnimation(IdleAnim, true);
+                            }
+                            if (RiderIdleAnim)
+                            {
+                                RiderSkelVisual->PlayAnimation(RiderIdleAnim, true);
+                            }
+                            bPlayingWalk = false;
+                        }
+                    }
+                }
+            }
+            else if (bActing && AttackAnim && !bAttackAnimLatched)
             {
                 SkelVisual->PlayAnimation(AttackAnim, false);
                 bAttackAnimLatched = true;

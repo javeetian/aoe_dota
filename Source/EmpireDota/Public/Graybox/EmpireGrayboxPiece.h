@@ -59,11 +59,19 @@ private:
     UPROPERTY() TObjectPtr<USceneComponent> RightStride;
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> VisualParts;
     UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> SkelVisual;
+    // Mounted cavalry: horse is SkelVisual (root); rider attaches to socket_saddle.
+    UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> RiderSkelVisual;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ImpactCue;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> AttackCue;
     UPROPERTY(Transient) TObjectPtr<UAnimSequence> IdleAnim;
     UPROPERTY(Transient) TObjectPtr<UAnimSequence> WalkAnim;
     UPROPERTY(Transient) TObjectPtr<UAnimSequence> AttackAnim;
+    UPROPERTY(Transient) TObjectPtr<UAnimSequence> HorseIdleAnim;
+    UPROPERTY(Transient) TObjectPtr<UAnimSequence> HorseWalkAnim;
+    UPROPERTY(Transient) TObjectPtr<UAnimSequence> HorseGallopAnim;
+    UPROPERTY(Transient) TObjectPtr<UAnimSequence> RiderIdleAnim;
+    UPROPERTY(Transient) TObjectPtr<UAnimSequence> RiderWalkAnim;
+    UPROPERTY(Transient) TObjectPtr<UAnimSequence> RiderAttackAnim;
 
     FEmpirePieceState Presented;
     FVector LastVisualLocation = FVector::ZeroVector;
@@ -79,6 +87,7 @@ private:
     float AttackTime = 0.0f;
     bool bHasVisuals = false;
     bool bUsesSkeletal = false;
+    bool bUsesMounted = false;
     bool bPlayingWalk = false;
     bool bAttackAnimLatched = false;
 };

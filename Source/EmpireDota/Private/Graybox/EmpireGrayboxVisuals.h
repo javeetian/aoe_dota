@@ -33,7 +33,11 @@ FKit MakeKit(const FEmpirePieceState& State);
 // Returns null when the asset is missing so graybox kits remain the fallback.
 UStaticMesh* LoadAuthoredUnitMesh(const FEmpirePieceState& State);
 USkeletalMesh* LoadAuthoredUnitSkeletalMesh(const FEmpirePieceState& State);
+USkeletalMesh* LoadAuthoredUnitSkeletalMeshNamed(const FEmpirePieceState& State, const TCHAR* AssetStem);
 UAnimSequence* LoadAuthoredUnitAnim(const FEmpirePieceState& State, const TCHAR* AnimName);
+UAnimSequence* LoadAuthoredUnitAnimNamed(const FEmpirePieceState& State, const TCHAR* AnimName);
+UAnimSequence* LoadAuthoredUnitAnimInFolder(const FEmpirePieceState& State, const TCHAR* SubFolder, const TCHAR* AnimName);
+bool IsMountedUnit(const FEmpirePieceState& State);
 
 void ConfigureVisualMesh(UStaticMeshComponent& Mesh);
 UMaterialInstanceDynamic* GetPaletteTint(UMaterialInterface& BaseMaterial, FColor Color);

@@ -540,6 +540,10 @@ bool ResolveUnitContent(const FEmpirePieceState& State, FString& Nation, FString
         UnitFolder = TEXT("Swordsman");
         UnitStem = TEXT("swordsman");
         break;
+    case EEmpireUnitType::Knight:
+        UnitFolder = TEXT("Knight");
+        UnitStem = TEXT("knight");
+        break;
     default:
         return false;
     }
@@ -579,6 +583,18 @@ UStaticMesh* LoadAuthoredUnitMesh(const FEmpirePieceState& State)
     return Cast<UStaticMesh>(Path.TryLoad());
 }
 
+USkeletalMesh* LoadAuthoredUnitSkeletalMeshNamed(const FEmpirePieceState& State, const TCHAR* AssetStem)
+{
+    FString Nation, UnitFolder, UnitStem;
+    if (!ResolveUnitContent(State, Nation, UnitFolder, UnitStem))
+    {
+        return nullptr;
+    }
+    const FSoftObjectPath Path(FString::Printf(
+        TEXT("/Game/Units/%s/%s/%s.%s"), *Nation, *UnitFolder, AssetStem, AssetStem));
+    return Cast<USkeletalMesh>(Path.TryLoad());
+}
+
 USkeletalMesh* LoadAuthoredUnitSkeletalMesh(const FEmpirePieceState& State)
 {
     FString Nation, UnitFolder, UnitStem;
@@ -586,13 +602,20 @@ USkeletalMesh* LoadAuthoredUnitSkeletalMesh(const FEmpirePieceState& State)
     {
         return nullptr;
     }
+    if (State.Unit == EEmpireUnitType::Knight)
+    {
+        // Prefer horse root for mounted units; rider is a second component.
+        if (USkeletalMesh* Horse = LoadAuthoredUnitSkeletalMeshNamed(
+                State, *FString::Printf(TEXT("SK_%s_%s_horse"), *Nation.ToLower(), *UnitStem)))
+        {
+            return Horse;
+        }
+    }
     const FString Stem = FString::Printf(TEXT("SK_%s_%s"), *Nation.ToLower(), *UnitStem);
-    const FSoftObjectPath Path(FString::Printf(
-        TEXT("/Game/Units/%s/%s/%s.%s"), *Nation, *UnitFolder, *Stem, *Stem));
-    return Cast<USkeletalMesh>(Path.TryLoad());
+    return LoadAuthoredUnitSkeletalMeshNamed(State, *Stem);
 }
 
-UAnimSequence* LoadAuthoredUnitAnim(const FEmpirePieceState& State, const TCHAR* AnimName)
+UAnimSequence* LoadAuthoredUnitAnimNamed(const FEmpirePieceState& State, const TCHAR* AnimName)
 {
     FString Nation, UnitFolder, UnitStem;
     if (!ResolveUnitContent(State, Nation, UnitFolder, UnitStem))
@@ -602,6 +625,28 @@ UAnimSequence* LoadAuthoredUnitAnim(const FEmpirePieceState& State, const TCHAR*
     const FSoftObjectPath Path(FString::Printf(
         TEXT("/Game/Units/%s/%s/Anim/%s.%s"), *Nation, *UnitFolder, AnimName, AnimName));
     return Cast<UAnimSequence>(Path.TryLoad());
+}
+
+UAnimSequence* LoadAuthoredUnitAnimInFolder(const FEmpirePieceState& State, const TCHAR* SubFolder, const TCHAR* AnimName)
+{
+    FString Nation, UnitFolder, UnitStem;
+    if (!ResolveUnitContent(State, Nation, UnitFolder, UnitStem))
+    {
+        return nullptr;
+    }
+    const FSoftObjectPath Path(FString::Printf(
+        TEXT("/Game/Units/%s/%s/Anim/%s/%s.%s"), *Nation, *UnitFolder, SubFolder, AnimName, AnimName));
+    return Cast<UAnimSequence>(Path.TryLoad());
+}
+
+UAnimSequence* LoadAuthoredUnitAnim(const FEmpirePieceState& State, const TCHAR* AnimName)
+{
+    return LoadAuthoredUnitAnimNamed(State, AnimName);
+}
+
+bool IsMountedUnit(const FEmpirePieceState& State)
+{
+    return State.Kind == EEmpirePieceKind::FriendlyUnit && State.Unit == EEmpireUnitType::Knight;
 }
 
 FKit MakeKit(const FEmpirePieceState& State)
