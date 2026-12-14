@@ -1,4 +1,6 @@
-# Humanoid_Rig_V1: build a skinned infantry placeholder with Idle/Walk/Attack.
+# Humanoid_Rig_V1: AoE2:DE-inspired skinned infantry with Idle/Walk/Attack.
+# Style: chunky readable RTS silhouette, continuous body (no floating limb gaps),
+# nasal helm, heater shield, short sword. Nation colors via --primary/--secondary/--accent.
 # Usage:
 #   blender --background --python rig_humanoid.py -- \
 #     --out out.fbx --blend out.blend --asset-id france_swordsman \
@@ -12,49 +14,27 @@ from pathlib import Path
 
 
 BONES = [
-    # name, head, tip, parent
+    # name, head, tip, parent  (meters, +X forward, Z up)
     ("root", (0, 0, 0), (0, 0, 0.05), None),
-    ("pelvis", (0, 0, 0.42), (0, 0, 0.50), "root"),
-    ("spine_01", (0, 0, 0.50), (0, 0, 0.62), "pelvis"),
-    ("spine_02", (0, 0, 0.62), (0, 0, 0.74), "spine_01"),
-    ("neck_01", (0, 0, 0.74), (0, 0, 0.80), "spine_02"),
-    ("head", (0, 0, 0.80), (0, 0, 0.92), "neck_01"),
-    ("clavicle_l", (0, 0.04, 0.72), (0, 0.10, 0.72), "spine_02"),
-    ("upperarm_l", (0, 0.10, 0.72), (0.02, 0.22, 0.58), "clavicle_l"),
-    ("lowerarm_l", (0.02, 0.22, 0.58), (0.04, 0.30, 0.46), "upperarm_l"),
-    ("hand_l", (0.04, 0.30, 0.46), (0.06, 0.34, 0.42), "lowerarm_l"),
-    ("clavicle_r", (0, -0.04, 0.72), (0, -0.10, 0.72), "spine_02"),
-    ("upperarm_r", (0, -0.10, 0.72), (0.02, -0.22, 0.58), "clavicle_r"),
-    ("lowerarm_r", (0.02, -0.22, 0.58), (0.04, -0.30, 0.46), "upperarm_r"),
-    ("hand_r", (0.04, -0.30, 0.46), (0.06, -0.34, 0.42), "lowerarm_r"),
-    ("thigh_l", (0, 0.07, 0.42), (0, 0.08, 0.22), "pelvis"),
-    ("calf_l", (0, 0.08, 0.22), (0, 0.08, 0.07), "thigh_l"),
-    ("foot_l", (0, 0.08, 0.07), (0.08, 0.08, 0.03), "calf_l"),
-    ("thigh_r", (0, -0.07, 0.42), (0, -0.08, 0.22), "pelvis"),
-    ("calf_r", (0, -0.08, 0.22), (0, -0.08, 0.07), "thigh_r"),
-    ("foot_r", (0, -0.08, 0.07), (0.08, -0.08, 0.03), "calf_r"),
-]
-
-# Mesh boxes parented rigidly to bones (meters). name -> (bone, center, size, material)
-PARTS = [
-    ("foot_l", "foot_l", (0.02, 0.08, 0.035), (0.18, 0.10, 0.07), "ink"),
-    ("foot_r", "foot_r", (0.02, -0.08, 0.035), (0.18, 0.10, 0.07), "ink"),
-    ("calf_l", "calf_l", (0.0, 0.08, 0.145), (0.10, 0.09, 0.16), "primary"),
-    ("calf_r", "calf_r", (0.0, -0.08, 0.145), (0.10, 0.09, 0.16), "primary"),
-    ("thigh_l", "thigh_l", (0.0, 0.075, 0.32), (0.12, 0.11, 0.20), "primary"),
-    ("thigh_r", "thigh_r", (0.0, -0.075, 0.32), (0.12, 0.11, 0.20), "primary"),
-    ("pelvis", "pelvis", (0.0, 0.0, 0.45), (0.20, 0.24, 0.10), "oak"),
-    ("torso", "spine_01", (0.0, 0.0, 0.58), (0.22, 0.26, 0.24), "primary"),
-    ("chest", "spine_02", (0.0, 0.0, 0.70), (0.18, 0.20, 0.12), "secondary"),
-    ("head", "head", (0.02, 0.0, 0.86), (0.16, 0.15, 0.15), "skin"),
-    ("helm", "head", (0.0, 0.0, 0.94), (0.18, 0.16, 0.08), "accent"),
-    ("upperarm_l", "upperarm_l", (0.01, 0.16, 0.65), (0.10, 0.10, 0.16), "primary"),
-    ("upperarm_r", "upperarm_r", (0.01, -0.16, 0.65), (0.10, 0.10, 0.16), "primary"),
-    ("lowerarm_l", "lowerarm_l", (0.03, 0.26, 0.52), (0.08, 0.08, 0.14), "steel"),
-    ("lowerarm_r", "lowerarm_r", (0.03, -0.26, 0.52), (0.08, 0.08, 0.14), "steel"),
-    ("shield", "hand_l", (0.05, 0.34, 0.46), (0.05, 0.16, 0.22), "secondary"),
-    ("blade", "hand_r", (0.16, -0.32, 0.46), (0.24, 0.04, 0.04), "steel"),
-    ("hilt", "hand_r", (0.05, -0.30, 0.46), (0.06, 0.05, 0.05), "oak"),
+    ("pelvis", (0, 0, 0.48), (0, 0, 0.56), "root"),
+    ("spine_01", (0, 0, 0.56), (0, 0, 0.70), "pelvis"),
+    ("spine_02", (0, 0, 0.70), (0, 0, 0.84), "spine_01"),
+    ("neck_01", (0, 0, 0.84), (0, 0, 0.90), "spine_02"),
+    ("head", (0, 0, 0.90), (0, 0, 1.04), "neck_01"),
+    ("clavicle_l", (0, 0.05, 0.82), (0, 0.12, 0.82), "spine_02"),
+    ("upperarm_l", (0, 0.12, 0.82), (0.02, 0.24, 0.66), "clavicle_l"),
+    ("lowerarm_l", (0.02, 0.24, 0.66), (0.04, 0.32, 0.52), "upperarm_l"),
+    ("hand_l", (0.04, 0.32, 0.52), (0.06, 0.36, 0.48), "lowerarm_l"),
+    ("clavicle_r", (0, -0.05, 0.82), (0, -0.12, 0.82), "spine_02"),
+    ("upperarm_r", (0, -0.12, 0.82), (0.02, -0.24, 0.66), "clavicle_r"),
+    ("lowerarm_r", (0.02, -0.24, 0.66), (0.04, -0.32, 0.52), "upperarm_r"),
+    ("hand_r", (0.04, -0.32, 0.52), (0.06, -0.36, 0.48), "lowerarm_r"),
+    ("thigh_l", (0, 0.08, 0.48), (0, 0.09, 0.26), "pelvis"),
+    ("calf_l", (0, 0.09, 0.26), (0, 0.09, 0.08), "thigh_l"),
+    ("foot_l", (0, 0.09, 0.08), (0.10, 0.09, 0.03), "calf_l"),
+    ("thigh_r", (0, -0.08, 0.48), (0, -0.09, 0.26), "pelvis"),
+    ("calf_r", (0, -0.09, 0.26), (0, -0.09, 0.08), "thigh_r"),
+    ("foot_r", (0, -0.09, 0.08), (0.10, -0.09, 0.03), "calf_r"),
 ]
 
 
@@ -102,16 +82,38 @@ def add_bone(arm, name, head, tip, parent):
     return bone
 
 
+def apply_material(obj, material):
+    if obj.data.materials:
+        obj.data.materials[0] = material
+    else:
+        obj.data.materials.append(material)
+
+
 def make_box(bpy, name, center, size, material):
     bpy.ops.mesh.primitive_cube_add(size=1.0, location=center)
     obj = bpy.context.active_object
     obj.name = name
     obj.scale = (size[0] * 0.5, size[1] * 0.5, size[2] * 0.5)
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    if obj.data.materials:
-        obj.data.materials[0] = material
-    else:
-        obj.data.materials.append(material)
+    apply_material(obj, material)
+    return obj
+
+
+def make_cylinder(bpy, name, center, radius, depth, material, rot=(0.0, 0.0, 0.0)):
+    bpy.ops.mesh.primitive_cylinder_add(
+        radius=radius, depth=depth, location=center, vertices=10, rotation=rot
+    )
+    obj = bpy.context.active_object
+    obj.name = name
+    apply_material(obj, material)
+    return obj
+
+
+def make_sphere(bpy, name, center, radius, material):
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=radius, location=center, segments=10, ring_count=8)
+    obj = bpy.context.active_object
+    obj.name = name
+    apply_material(obj, material)
     return obj
 
 
@@ -124,6 +126,119 @@ def key_pose(pose_bone, frame, rot_euler):
     pose_bone.rotation_mode = "XYZ"
     pose_bone.rotation_euler = rot_euler
     pose_bone.keyframe_insert(data_path="rotation_euler", frame=frame)
+
+
+def build_aoe2_body(bpy, mats):
+    """Stylized French footman toward the blue/gold lion reference:
+    continuous armored body, sallet helm, pauldrons, cape, heater shield, short sword.
+    """
+    parts = []
+
+    def box(name, bone, center, size, mat):
+        obj = make_box(bpy, name, center, size, mats[mat])
+        assign_weights(obj, bone)
+        parts.append(obj)
+
+    def cyl(name, bone, center, radius, depth, mat, rot=(0.0, 0.0, 0.0)):
+        obj = make_cylinder(bpy, name, center, radius, depth, mats[mat], rot=rot)
+        assign_weights(obj, bone)
+        parts.append(obj)
+
+    def sph(name, bone, center, radius, mat):
+        obj = make_sphere(bpy, name, center, radius, mats[mat])
+        assign_weights(obj, bone)
+        parts.append(obj)
+
+    # Legs: steel greaves + blue hose overlapping hips.
+    box("boot_l", "foot_l", (0.06, 0.09, 0.045), (0.24, 0.14, 0.10), "ink")
+    box("boot_r", "foot_r", (0.06, -0.09, 0.045), (0.24, 0.14, 0.10), "ink")
+    cyl("greave_l", "calf_l", (0.0, 0.09, 0.18), 0.075, 0.28, "steel")
+    cyl("greave_r", "calf_r", (0.0, -0.09, 0.18), 0.075, 0.28, "steel")
+    cyl("thigh_l", "thigh_l", (0.0, 0.08, 0.38), 0.09, 0.32, "primary")
+    cyl("thigh_r", "thigh_r", (0.0, -0.08, 0.38), 0.09, 0.32, "primary")
+
+    # Hips / belt / tabard flap with crude gold lion mark.
+    box("pelvis", "pelvis", (0.0, 0.0, 0.50), (0.32, 0.36, 0.18), "oak")
+    box("belt", "pelvis", (0.0, 0.0, 0.54), (0.34, 0.38, 0.07), "oak")
+    box("buckle", "pelvis", (0.12, 0.0, 0.54), (0.06, 0.08, 0.08), "secondary")
+    box("tabard_front", "pelvis", (0.10, 0.0, 0.36), (0.06, 0.18, 0.28), "primary")
+    box("lion_mane", "pelvis", (0.13, 0.0, 0.40), (0.04, 0.10, 0.10), "secondary")
+    box("lion_face", "pelvis", (0.14, 0.0, 0.38), (0.03, 0.06, 0.06), "secondary")
+
+    # Torso: blue cloth under steel breastplate with gold trim.
+    box("torso", "spine_01", (0.0, 0.0, 0.66), (0.34, 0.38, 0.36), "primary")
+    box("breastplate", "spine_02", (0.06, 0.0, 0.78), (0.10, 0.32, 0.26), "steel")
+    box("gold_trim_l", "spine_02", (0.08, 0.14, 0.78), (0.05, 0.05, 0.28), "secondary")
+    box("gold_trim_r", "spine_02", (0.08, -0.14, 0.78), (0.05, 0.05, 0.28), "secondary")
+    box("cape", "spine_01", (-0.14, 0.0, 0.58), (0.10, 0.36, 0.52), "primary")
+    box("cape_gold", "spine_01", (-0.15, 0.0, 0.78), (0.04, 0.30, 0.08), "secondary")
+
+    # Pauldrons (large rounded steel + gold rim) fill shoulder gaps.
+    sph("pauldron_l", "clavicle_l", (0.0, 0.16, 0.84), 0.11, "steel")
+    sph("pauldron_r", "clavicle_r", (0.0, -0.16, 0.84), 0.11, "steel")
+    box("pauldron_gold_l", "clavicle_l", (0.02, 0.22, 0.84), (0.08, 0.06, 0.12), "secondary")
+    box("pauldron_gold_r", "clavicle_r", (0.02, -0.22, 0.84), (0.08, 0.06, 0.12), "secondary")
+
+    cyl(
+        "upperarm_l",
+        "upperarm_l",
+        (0.01, 0.20, 0.72),
+        0.07,
+        0.26,
+        "primary",
+        rot=(0.55, 0.0, 0.15),
+    )
+    cyl(
+        "upperarm_r",
+        "upperarm_r",
+        (0.01, -0.20, 0.72),
+        0.07,
+        0.26,
+        "primary",
+        rot=(-0.55, 0.0, -0.15),
+    )
+    cyl(
+        "lowerarm_l",
+        "lowerarm_l",
+        (0.03, 0.29, 0.56),
+        0.06,
+        0.24,
+        "steel",
+        rot=(0.55, 0.0, 0.1),
+    )
+    cyl(
+        "lowerarm_r",
+        "lowerarm_r",
+        (0.03, -0.29, 0.56),
+        0.06,
+        0.24,
+        "steel",
+        rot=(-0.55, 0.0, -0.1),
+    )
+    sph("glove_l", "hand_l", (0.05, 0.35, 0.48), 0.055, "oak")
+    sph("glove_r", "hand_r", (0.05, -0.35, 0.48), 0.055, "oak")
+
+    # Sallet-style helm: steel dome + cheek plates, face open.
+    sph("head", "head", (0.02, 0.0, 0.96), 0.095, "skin")
+    sph("helm_dome", "head", (0.0, 0.0, 1.02), 0.12, "steel")
+    box("helm_cheek_l", "head", (0.04, 0.08, 0.96), (0.10, 0.06, 0.14), "steel")
+    box("helm_cheek_r", "head", (0.04, -0.08, 0.96), (0.10, 0.06, 0.14), "steel")
+    box("helm_brim", "head", (0.08, 0.0, 1.00), (0.06, 0.20, 0.05), "steel")
+    box("helm_gold", "head", (0.0, 0.0, 1.10), (0.08, 0.08, 0.06), "secondary")
+
+    # Heater shield (blue field, gold rim, gold lion boss) on left hand.
+    box("shield", "hand_l", (0.08, 0.40, 0.58), (0.07, 0.26, 0.36), "primary")
+    box("shield_rim", "hand_l", (0.09, 0.40, 0.58), (0.04, 0.30, 0.40), "secondary")
+    box("shield_lion", "hand_l", (0.12, 0.40, 0.60), (0.05, 0.12, 0.12), "secondary")
+    box("shield_lion_muzzle", "hand_l", (0.13, 0.40, 0.56), (0.04, 0.07, 0.06), "secondary")
+
+    # Short sword on right — blade / gold guard / leather grip.
+    box("blade", "hand_r", (0.24, -0.35, 0.50), (0.36, 0.05, 0.04), "steel")
+    box("guard", "hand_r", (0.08, -0.35, 0.50), (0.04, 0.14, 0.05), "secondary")
+    box("grip", "hand_r", (0.02, -0.35, 0.50), (0.10, 0.05, 0.05), "oak")
+    box("pommel", "hand_r", (-0.04, -0.35, 0.50), (0.05, 0.06, 0.06), "secondary")
+
+    return parts
 
 
 def build_actions(bpy, armature, fps):
@@ -140,7 +255,6 @@ def build_actions(bpy, armature, fps):
             pb.rotation_euler = (0, 0, 0)
             pb.keyframe_insert(data_path="rotation_euler", frame=1)
         builder(armature.pose.bones, frames)
-        # Push to NLA so multiple actions export in one FBX.
         track = armature.animation_data.nla_tracks.new()
         track.name = name
         track.strips.new(name, 1, action)
@@ -150,19 +264,19 @@ def build_actions(bpy, armature, fps):
     def idle(bones, frames):
         mid = frames // 2
         key_pose(bones["spine_01"], 1, (0.0, 0.0, 0.0))
-        key_pose(bones["spine_01"], mid, (0.04, 0.0, 0.0))
+        key_pose(bones["spine_01"], mid, (0.03, 0.0, 0.0))
         key_pose(bones["spine_01"], frames, (0.0, 0.0, 0.0))
         key_pose(bones["head"], 1, (0.0, 0.0, 0.0))
-        key_pose(bones["head"], mid, (-0.03, 0.0, 0.0))
+        key_pose(bones["head"], mid, (-0.02, 0.0, 0.0))
         key_pose(bones["head"], frames, (0.0, 0.0, 0.0))
 
     def walk(bones, frames):
         q1, q2, q3 = frames // 4, frames // 2, (3 * frames) // 4
-        swing = 0.55
+        swing = 0.32
         for bone_l, bone_r, amp in (
             ("thigh_l", "thigh_r", swing),
-            ("calf_l", "calf_r", swing * 0.45),
-            ("upperarm_l", "upperarm_r", swing * 0.35),
+            ("calf_l", "calf_r", swing * 0.35),
+            ("upperarm_l", "upperarm_r", swing * 0.25),
         ):
             key_pose(bones[bone_l], 1, (amp, 0, 0))
             key_pose(bones[bone_r], 1, (-amp, 0, 0))
@@ -174,27 +288,27 @@ def build_actions(bpy, armature, fps):
             key_pose(bones[bone_r], q3, (0, 0, 0))
             key_pose(bones[bone_l], frames, (amp, 0, 0))
             key_pose(bones[bone_r], frames, (-amp, 0, 0))
-        key_pose(bones["spine_01"], 1, (0.05, 0, 0.04))
-        key_pose(bones["spine_01"], q2, (0.05, 0, -0.04))
-        key_pose(bones["spine_01"], frames, (0.05, 0, 0.04))
+        key_pose(bones["spine_01"], 1, (0.04, 0, 0.03))
+        key_pose(bones["spine_01"], q2, (0.04, 0, -0.03))
+        key_pose(bones["spine_01"], frames, (0.04, 0, 0.03))
 
     def attack(bones, frames):
         wind, hit, rec = max(2, frames // 4), max(3, frames // 2), frames
-        key_pose(bones["upperarm_r"], 1, (0.2, 0, 0.4))
-        key_pose(bones["lowerarm_r"], 1, (-0.3, 0, 0))
-        key_pose(bones["upperarm_r"], wind, (-0.9, 0.2, 0.8))
-        key_pose(bones["lowerarm_r"], wind, (-0.2, 0, 0))
-        key_pose(bones["spine_02"], wind, (0.0, 0, 0.25))
-        key_pose(bones["upperarm_r"], hit, (0.8, -0.1, -0.5))
-        key_pose(bones["lowerarm_r"], hit, (-0.6, 0, 0))
-        key_pose(bones["spine_02"], hit, (0.1, 0, -0.2))
+        key_pose(bones["upperarm_r"], 1, (0.15, 0, 0.3))
+        key_pose(bones["lowerarm_r"], 1, (-0.25, 0, 0))
+        key_pose(bones["upperarm_r"], wind, (-0.75, 0.15, 0.65))
+        key_pose(bones["lowerarm_r"], wind, (-0.15, 0, 0))
+        key_pose(bones["spine_02"], wind, (0.0, 0, 0.2))
+        key_pose(bones["upperarm_r"], hit, (0.7, -0.08, -0.4))
+        key_pose(bones["lowerarm_r"], hit, (-0.5, 0, 0))
+        key_pose(bones["spine_02"], hit, (0.08, 0, -0.15))
         key_pose(bones["upperarm_r"], rec, (0.0, 0, 0.0))
         key_pose(bones["lowerarm_r"], rec, (0.0, 0, 0.0))
         key_pose(bones["spine_02"], rec, (0.0, 0, 0.0))
 
-    new_action(f"AS_Idle", fps, idle)
-    new_action(f"AS_Walk", fps, walk)
-    new_action(f"AS_Attack", max(12, fps // 2), attack)
+    new_action("AS_Idle", fps, idle)
+    new_action("AS_Walk", fps, walk)
+    new_action("AS_Attack", max(12, fps // 2), attack)
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
@@ -227,20 +341,14 @@ def main(argv):
     arm_obj.name = "Humanoid_Rig_V1"
     arm = arm_obj.data
     arm.name = "Humanoid_Rig_V1"
-    # Remove default bone.
     for bone in list(arm.edit_bones):
         arm.edit_bones.remove(bone)
     for name, head, tip, parent in BONES:
         add_bone(arm, name, head, tip, parent)
     bpy.ops.object.mode_set(mode="OBJECT")
 
-    mesh_objs = []
-    for name, bone, center, size, mat_name in PARTS:
-        obj = make_box(bpy, name, center, size, mats[mat_name])
-        assign_weights(obj, bone)
-        mesh_objs.append(obj)
+    mesh_objs = build_aoe2_body(bpy, mats)
 
-    # Join into one skinned mesh.
     bpy.ops.object.select_all(action="DESELECT")
     for obj in mesh_objs:
         obj.select_set(True)
@@ -249,7 +357,6 @@ def main(argv):
     body = bpy.context.active_object
     body.name = args.asset_id
 
-    # Bind to armature.
     mod = body.modifiers.new(name="Armature", type="ARMATURE")
     mod.object = arm_obj
     body.parent = arm_obj

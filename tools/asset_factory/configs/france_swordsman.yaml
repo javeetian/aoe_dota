@@ -4,7 +4,7 @@ asset:
   nation: france
   unit: swordsman
   category: infantry
-  style_reference: aoe2_de_style_inspired
+  style_reference: refs/france_swordsman_style.png
 
 parts:
   - id: body

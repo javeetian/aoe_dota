@@ -32,6 +32,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Scripts\AssetFactory.ps1 -
 
 In-game, friendly swordsmen prefer `SK_<nation>_swordsman` with `Anim/AS_Idle|Walk|Attack` from the owner's lobby nation. If missing, fall back to the static mesh, then graybox. `Empire.VisualNation` is only a debug fallback when a piece has no nation.
 
+France swordsman silhouette follows `refs/france_swordsman_style.png` (blue/gold lion footman). Style-inspired only — do not import AoE2:DE game assets.
+
 ## Layout
 
 ```text
